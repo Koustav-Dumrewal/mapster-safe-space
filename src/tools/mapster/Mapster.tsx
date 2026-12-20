@@ -4,14 +4,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Compass,
   Flag,
-  Flame,
   HelpCircle,
   MapPin,
   RotateCcw,
   Volume2,
   VolumeX,
   ArrowRight,
-  Eye,
 } from "lucide-react";
 import type {
   ActiveRound,
@@ -40,8 +38,10 @@ import {
 } from "./storage";
 import {
   playCorrectSound,
+  playGrandStreakSound,
   playPerfectSound,
   playStreakSound,
+  playTileRevealSound,
   playWrongSound,
 } from "./sound";
 import { recordCompletedRoundRemote } from "@/lib/supabase/mapsterSync";
@@ -73,6 +73,8 @@ export function Mapster({
   const [progress, setProgress] = useState<StoredProgress>(defaultProgress);
   const [round, setRound] = useState<ActiveRound | null>(null);
   const [allCompletedMode, setAllCompletedMode] = useState(false);
+  /** In-puzzle streak starts at 0, increments on correct, resets to 0 on wrong or new puzzle */
+  const [streak, setStreak] = useState(0);
 
   const [query, setQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -95,12 +97,11 @@ export function Mapster({
     if (celebrationTimerRef.current) {
       window.clearTimeout(celebrationTimerRef.current);
     }
-    celebrationTimerRef.current = window.setTimeout(
-      () => {
-        setCelebration(null);
-      },
-      kind === "perfect" ? 3600 : 2400
-    );
+    const duration =
+      kind === "grand_streak" ? 4200 : kind === "perfect" ? 3800 : 2300;
+    celebrationTimerRef.current = window.setTimeout(() => {
+      setCelebration(null);
+    }, duration);
   };
 
   useEffect(() => {
@@ -117,6 +118,8 @@ export function Mapster({
     setGuessError(null);
     setDropdownOpen(false);
     setCelebration(null);
+    // Always reset streak count to 0 when moving to a new puzzle
+    setStreak(0);
 
     if (!nextPlace) {
       setRound(null);
@@ -131,7 +134,6 @@ export function Mapster({
     setRound(createRound(targetMode, nextPlace));
   };
 
-  // Load saved progress once on mount and start the first unseen round
   useEffect(() => {
     const loaded = loadProgress();
     setProgress(loaded);
@@ -155,7 +157,7 @@ export function Mapster({
     return allPlaces
       .filter((p) => !guessedIds.has(p.id))
       .filter((p) => !term || p.name.toLowerCase().includes(term))
-      .slice(0, 8);
+      .slice(0, 12);
   }, [allPlaces, query, round]);
 
   const handleModeSwitch = (nextMode: GameMode) => {
@@ -171,35 +173,43 @@ export function Mapster({
     startNewRound(mode, cleared);
   };
 
-  const updateStreakOnAnswer = (isCorrect: boolean, current: StoredProgress) => {
+  const applyStreakUpdate = (
+    isCorrect: boolean,
+    currentBestProgress: StoredProgress
+  ): StoredProgress => {
     if (isCorrect) {
-      const nextStreak = current.currentStreak + 1;
-      const nextBest = Math.max(current.bestStreak, nextStreak);
-      const nextProgress: StoredProgress = {
-        ...current,
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      const nextBest = Math.max(currentBestProgress.bestStreak, nextStreak);
+      const updatedProgress: StoredProgress = {
+        ...currentBestProgress,
         currentStreak: nextStreak,
         bestStreak: nextBest,
       };
-      setProgress(nextProgress);
-      saveProgress(nextProgress);
+      setProgress(updatedProgress);
+      saveProgress(updatedProgress);
 
-      if (nextStreak >= 3) {
-        playStreakSound(soundOn);
+      if (nextStreak >= 10) {
+        playGrandStreakSound(soundOn);
+        triggerCelebration("grand_streak", nextStreak);
+      } else if (nextStreak >= 3) {
+        playStreakSound(soundOn, nextStreak);
         triggerCelebration("streak", nextStreak);
       } else {
         playCorrectSound(soundOn);
       }
-      return nextProgress;
+      return updatedProgress;
     }
 
-    const nextProgress: StoredProgress = {
-      ...current,
+    // Wrong guess/answer resets streak to 0
+    setStreak(0);
+    const updatedProgress: StoredProgress = {
+      ...currentBestProgress,
       currentStreak: 0,
     };
-    setProgress(nextProgress);
-    saveProgress(nextProgress);
-    playWrongSound(soundOn);
-    return nextProgress;
+    setProgress(updatedProgress);
+    saveProgress(updatedProgress);
+    return updatedProgress;
   };
 
   const handleSubmitGuess = (selectedPlace?: AnyPlace) => {
@@ -235,38 +245,40 @@ export function Mapster({
     const nextGuesses = [...round.guesses, result];
 
     if (result.isCorrect) {
-      updateStreakOnAnswer(true, progress);
+      applyStreakUpdate(true, progress);
       setRound({
         ...round,
         guesses: nextGuesses,
+        revealedTiles: [0, 1, 2, 3, 4, 5],
         mainSolved: true,
         mainPoints: MAIN_PUZZLE_POINTS,
       });
     } else if (nextGuesses.length >= MAX_GUESSES) {
-      updateStreakOnAnswer(false, progress);
-      setRound({
-        ...round,
-        guesses: nextGuesses,
-        mainRevealed: true,
-        mainPoints: 0,
-      });
-    } else {
+      applyStreakUpdate(false, progress);
       playWrongSound(soundOn);
       setRound({
         ...round,
         guesses: nextGuesses,
+        revealedTiles: [0, 1, 2, 3, 4, 5],
+        mainRevealed: true,
+        mainPoints: 0,
+      });
+    } else {
+      // Reveal 1 random hidden flag part with each wrong guess
+      applyStreakUpdate(false, progress);
+      const nextRevealCount = Math.min(6, round.revealedTiles.length + 1);
+      const nextTiles = round.tileRevealOrder.slice(0, nextRevealCount);
+      if (mode === "global") {
+        playTileRevealSound(soundOn);
+      } else {
+        playWrongSound(soundOn);
+      }
+      setRound({
+        ...round,
+        guesses: nextGuesses,
+        revealedTiles: nextTiles,
       });
     }
-  };
-
-  const handleGiveUpMain = () => {
-    if (!round || round.mainSolved || round.mainRevealed) return;
-    updateStreakOnAnswer(false, progress);
-    setRound({
-      ...round,
-      mainRevealed: true,
-      mainPoints: 0,
-    });
   };
 
   const handleStartBonus = () => {
@@ -288,7 +300,10 @@ export function Mapster({
     const isCorrect = value === currentQ.correctAnswer;
     const awarded = isCorrect ? BONUS_QUESTION_POINTS : 0;
 
-    updateStreakOnAnswer(isCorrect, progress);
+    if (!isCorrect) {
+      playWrongSound(soundOn);
+    }
+    applyStreakUpdate(isCorrect, progress);
 
     setRound({
       ...round,
@@ -324,7 +339,6 @@ export function Mapster({
       return;
     }
 
-    // Complete round!
     const finalScore = round.mainPoints + round.bonusPoints;
     const isPerfect = finalScore === TOTAL_ROUND_POINTS;
 
@@ -389,24 +403,16 @@ export function Mapster({
             <h1 className={styles.title}>Mapster</h1>
             <p className={styles.subtitle}>
               {mode === "global"
-                ? "Guess the flag, then master 7 world trivia clues."
-                : "Guess the Indian state or UT boundary, then answer 7 clues."}
+                ? "Guess the flag, then master 7 world trivia facts."
+                : "Guess the Indian state or UT boundary, then master 7 trivia facts."}
             </p>
           </div>
         </div>
 
         <div className={styles.topControls}>
-          <div className={styles.statPills} aria-label="Score and streak">
+          <div className={styles.statPills} aria-label="Score">
             <span className={styles.scorePill}>
               Score <strong>{currentScore}</strong> / {TOTAL_ROUND_POINTS}
-            </span>
-            <span
-              className={`${styles.streakPill} ${
-                progress.currentStreak >= 3 ? styles.streakPillHot : ""
-              }`}
-            >
-              <Flame size={15} aria-hidden="true" />
-              {progress.currentStreak} streak
             </span>
           </div>
 
@@ -429,7 +435,8 @@ export function Mapster({
               aria-label="How to play"
               title="How to play"
             >
-              <HelpCircle size={20} aria-hidden="true" />
+              <HelpCircle size={18} aria-hidden="true" />
+              <span>How to play</span>
             </button>
             {onExit && (
               <button
@@ -466,10 +473,6 @@ export function Mapster({
             National (India)
           </button>
         </div>
-
-        <span className={styles.progressCounter}>
-          {hydrated ? `${seenCount} / ${allPlaces.length} explored` : "Loading..."}
-        </span>
       </nav>
 
       {/* Main Responsive Workspace: Split 2-column on PC, vertical flow on Mobile */}
@@ -538,6 +541,8 @@ export function Mapster({
             {round.target.mode === "global" ? (
               <FlagDisplay
                 iso2={round.target.iso2}
+                revealedTiles={round.revealedTiles}
+                fullyRevealed={round.mainSolved || round.mainRevealed}
                 revealedName={
                   round.mainSolved || round.mainRevealed
                     ? round.target.name
@@ -546,7 +551,7 @@ export function Mapster({
               />
             ) : (
               <StateSilhouette
-                shapePath={round.target.shapePath}
+                mapId={round.target.geojsonName}
                 isUnionTerritory={round.target.isUnionTerritory}
                 revealedName={
                   round.mainSolved || round.mainRevealed
@@ -557,7 +562,7 @@ export function Mapster({
               />
             )}
 
-            {/* Mini progress strip under the visual */}
+            {/* Mini progress strip under the visual: Star for main, 1..7 with generic hover titles */}
             <div className={styles.roundMeter} aria-label="Round progress">
               <div
                 className={`${styles.meterDot} ${
@@ -567,9 +572,9 @@ export function Mapster({
                     ? styles.meterMissed
                     : styles.meterActive
                 }`}
-                title="Main puzzle (30 pts)"
+                title="Main puzzle"
               >
-                {round.mainSolved ? "✓" : "F"}
+                {round.mainSolved ? "✓" : "★"}
               </div>
               {round.bonusQuestions.map((bq, idx) => {
                 const rec = round.bonusRecords[idx];
@@ -587,7 +592,7 @@ export function Mapster({
                         ? styles.meterActive
                         : ""
                     }`}
-                    title={`Bonus ${idx + 1}: ${bq.categoryLabel}`}
+                    title={`Bonus ${idx + 1}`}
                   >
                     {idx + 1}
                   </div>
@@ -595,7 +600,6 @@ export function Mapster({
               })}
             </div>
 
-            {/* Revealed place snapshot on desktop once main puzzle finishes */}
             {(round.mainSolved || round.mainRevealed) && (
               <div className={styles.placeSnapshot}>
                 <strong>{round.target.name}</strong>
@@ -603,7 +607,7 @@ export function Mapster({
                   Main puzzle:{" "}
                   {round.mainSolved
                     ? `+${MAIN_PUZZLE_POINTS} pts (${round.guesses.length}/${MAX_GUESSES})`
-                    : "Revealed (+0 pts)"}
+                    : "0 pts"}
                 </span>
               </div>
             )}
@@ -616,8 +620,8 @@ export function Mapster({
                 <div className={styles.panelHeader}>
                   <h2>
                     {mode === "global"
-                      ? "Which country owns this flag?"
-                      : "Which Indian state or UT is this?"}
+                      ? "GUESS THE FLAG!"
+                      : "GUESS THE STATE / UT!"}
                   </h2>
                   <span className="ss-tool-caption">
                     {MAX_GUESSES - round.guesses.length} guesses left · Distance,
@@ -687,15 +691,6 @@ export function Mapster({
                     <button type="submit" className="ss-tool-button">
                       Guess
                     </button>
-                    <button
-                      type="button"
-                      className="ss-tool-button is-secondary"
-                      onClick={handleGiveUpMain}
-                      title="Reveal answer and continue to bonus trivia"
-                    >
-                      <Eye size={16} aria-hidden="true" />
-                      Reveal
-                    </button>
                   </form>
                 )}
 
@@ -718,7 +713,7 @@ export function Mapster({
                       <strong>
                         {round.mainSolved
                           ? `Spot on! It's ${round.target.name} (+${MAIN_PUZZLE_POINTS} pts).`
-                          : `The answer was ${round.target.name}.`}
+                          : `Out of guesses — it was ${round.target.name}.`}
                       </strong>{" "}
                       <span>
                         Now answer {BONUS_QUESTION_COUNT} bonus questions (

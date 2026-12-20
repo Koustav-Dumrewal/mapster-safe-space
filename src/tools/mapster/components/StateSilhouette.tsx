@@ -1,59 +1,93 @@
 "use client";
 
-import React from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import indiaMap from "@svg-maps/india";
 import styles from "../Mapster.module.css";
 
+type SvgMapLocation = {
+  id: string;
+  name: string;
+  path: string;
+};
+
+type SvgMapData = {
+  viewBox: string;
+  locations: SvgMapLocation[];
+};
+
+const INDIA_DATA = indiaMap as unknown as SvgMapData;
+const PATH_BY_ID = new Map(INDIA_DATA.locations.map((loc) => [loc.id, loc.path]));
+
 type Props = {
-  shapePath: string;
+  /** One or more @svg-maps/india location IDs (e.g. "rj" or "dn+dd") */
+  mapId: string;
   isUnionTerritory?: boolean;
   revealedName?: string;
   regionHint?: string;
 };
 
 export function StateSilhouette({
-  shapePath,
+  mapId,
   isUnionTerritory,
   revealedName,
   regionHint,
 }: Props) {
+  const pathRef = useRef<SVGPathElement | null>(null);
+  const [fitViewBox, setFitViewBox] = useState<string>("0 0 612 696");
+
+  const combinedPath = useMemo(() => {
+    const ids = mapId.split("+").map((s) => s.trim().toLowerCase());
+    return ids
+      .map((id) => PATH_BY_ID.get(id) ?? "")
+      .filter(Boolean)
+      .join(" ");
+  }, [mapId]);
+
+  useLayoutEffect(() => {
+    const el = pathRef.current;
+    if (!el) return;
+    try {
+      const box = el.getBBox();
+      if (box.width > 0 && box.height > 0) {
+        const pad = Math.max(box.width, box.height) * 0.16;
+        const size = Math.max(box.width, box.height) + pad * 2;
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        setFitViewBox(
+          `${(cx - size / 2).toFixed(2)} ${(cy - size / 2).toFixed(2)} ${size.toFixed(2)} ${size.toFixed(2)}`
+        );
+      }
+    } catch {
+      setFitViewBox("0 0 612 696");
+    }
+  }, [combinedPath]);
+
   return (
     <div className={styles.silhouetteStage}>
       <svg
-        viewBox="0 0 240 240"
+        viewBox={fitViewBox}
+        preserveAspectRatio="xMidYMid meet"
         className={styles.silhouetteSvg}
         role="img"
         aria-label={
           revealedName
-            ? `Boundary silhouette of ${revealedName}`
+            ? `Real map boundary of ${revealedName}`
             : `Mystery Indian ${isUnionTerritory ? "union territory" : "state"} boundary`
         }
       >
-        <defs>
-          <pattern
-            id="mapsterGrid"
-            width="24"
-            height="24"
-            patternUnits="userSpaceOnUse"
-          >
-            <path
-              d="M 24 0 L 0 0 0 24"
-              fill="none"
-              stroke="rgba(49, 92, 72, 0.08)"
-              strokeWidth="1"
-            />
-          </pattern>
-        </defs>
-        <rect width="240" height="240" rx="16" fill="url(#mapsterGrid)" />
         <path
-          d={shapePath}
+          ref={pathRef}
+          d={combinedPath}
           fill="#315c48"
           stroke="#17463c"
-          strokeWidth="3"
+          strokeWidth="1.2"
+          vectorEffect="non-scaling-stroke"
           strokeLinejoin="round"
           strokeLinecap="round"
           className={styles.silhouettePath}
         />
       </svg>
+
       <div className={styles.silhouetteMeta}>
         <span className={styles.subtleBadge}>
           {isUnionTerritory ? "Union Territory" : "Indian State"}

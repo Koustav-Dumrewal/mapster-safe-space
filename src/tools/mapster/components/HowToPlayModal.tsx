@@ -45,20 +45,25 @@ export function HowToPlayModal({ open, onClose }: Props) {
         </div>
 
         <p className={styles.modalLead}>
-          Identify the mystery place in up to <strong>6 guesses</strong>, then
-          answer <strong>7 bonus trivia questions</strong> to score up to{" "}
-          <strong>100 points</strong>. There is no daily limit, and places never
-          repeat until you have explored them all.
+          Guess the flag (or state boundary) in up to <strong>6 guesses</strong>.
+          In Global mode, the flag is split into <strong>6 parts</strong> and one
+          random part is revealed with each guess. Then answer{" "}
+          <strong>7 bonus trivia questions</strong> to score up to{" "}
+          <strong>100 points</strong>. Places never repeat until you have
+          explored them all.
         </p>
 
         <div className={styles.helpModes}>
           <div className={styles.helpModeBox}>
             <strong>Global mode</strong>
-            <span>Guess world flags, then answer country trivia &amp; click the world map.</span>
+            <span>Guess world flags, then answer country trivia.</span>
           </div>
           <div className={styles.helpModeBox}>
             <strong>National mode</strong>
-            <span>Guess Indian state &amp; union territory boundaries, then answer India trivia.</span>
+            <span>
+              Guess Indian state &amp; union territory boundaries, then master 7
+              trivia facts.
+            </span>
           </div>
         </div>
 
@@ -109,12 +114,6 @@ export function HowToPlayModal({ open, onClose }: Props) {
             the 7 bonus questions begin.
           </p>
         </div>
-
-        <p className={styles.modalTip}>
-          Tip: Answer <strong>3 or more</strong> correctly in a row for a streak
-          celebration, and hit <strong>100 points</strong> in a round for a
-          special finale effect.
-        </p>
 
         <div className={styles.modalFooter}>
           <button type="button" className="ss-tool-button" onClick={onClose}>

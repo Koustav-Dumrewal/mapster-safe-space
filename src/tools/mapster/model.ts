@@ -27,7 +27,6 @@ export const BONUS_QUESTION_POINTS = 10;
 export const TOTAL_ROUND_POINTS =
   MAIN_PUZZLE_POINTS + BONUS_QUESTION_COUNT * BONUS_QUESTION_POINTS; // 100
 
-// Reference max distances for proximity normalization
 const MAX_GLOBAL_DISTANCE_KM = 20000;
 const MAX_INDIA_DISTANCE_KM = 3200;
 
@@ -106,6 +105,10 @@ export function evaluateGuess(
   };
 }
 
+function formatArea(area: number): string {
+  return `${area.toLocaleString("en-IN")} sq km`;
+}
+
 function buildCountryBonusPool(
   target: CountryPlace,
   rng: () => number
@@ -114,10 +117,14 @@ function buildCountryBonusPool(
   const q: BonusQuestion[] = [];
 
   // 1. Capital
-  {
+  if (target.capital && target.capital !== "No official capital") {
     const distractors = pickRandomDistractors(
       all,
-      (c) => c.id === target.id || c.capital === target.capital,
+      (c) =>
+        c.id === target.id ||
+        !c.capital ||
+        c.capital === "No official capital" ||
+        c.capital === target.capital,
       3,
       rng
     ).map((c) => c.capital);
@@ -132,44 +139,53 @@ function buildCountryBonusPool(
     });
   }
 
-  // 2. Click on the World Map (non-MCQ)
-  q.push({
-    id: `${target.id}-world-map`,
-    kind: "world_map_click",
-    categoryLabel: "World map",
-    prompt: `Find and click ${target.name} on the world map.`,
-    options: [],
-    correctAnswer: target.isoNumeric,
-    explanation: `${target.name} is located in ${target.continent}.`,
-    hint: `Region hint: look in ${target.continent}.`,
-  });
-
-  // 3. Country shape guess (MCQ with real vector silhouettes)
+  // 2. Continent / Region
   {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) => c.id === target.id,
-      3,
-      rng
+    const distinctContinents = Array.from(
+      new Set(all.map((c) => c.continent).filter((x) => x && x !== target.continent))
     );
-    const combined = shuffleWithRng([target, ...distractors], rng);
+    const distractors = shuffleWithRng(distinctContinents, rng).slice(0, 3);
     q.push({
-      id: `${target.id}-shape`,
-      kind: "country_shape",
-      categoryLabel: "Country shape",
-      prompt: `Which silhouette matches the shape of ${target.name}?`,
-      options: combined.map((c) => c.name),
-      shapeOptionIds: combined.map((c) => c.isoNumeric),
-      correctAnswer: target.name,
-      explanation: `That's the outline of ${target.name} in ${target.continent}.`,
+      id: `${target.id}-continent`,
+      kind: "continent",
+      categoryLabel: "Continent",
+      prompt: `Which region or continent is ${target.name} located in?`,
+      options: shuffleWithRng([target.continent, ...distractors], rng),
+      correctAnswer: target.continent,
+      explanation: `${target.name} is located in ${target.subregion || target.continent}.`,
+    });
+  }
+
+  // 3. Subregion
+  if (target.subregion && target.subregion !== target.continent) {
+    const distinctSubs = Array.from(
+      new Set(
+        all
+          .map((c) => c.subregion)
+          .filter((x): x is string => Boolean(x && x !== target.subregion))
+      )
+    );
+    const distractors = shuffleWithRng(distinctSubs, rng).slice(0, 3);
+    q.push({
+      id: `${target.id}-subregion`,
+      kind: "subregion",
+      categoryLabel: "Subregion",
+      prompt: `Which subregion best places ${target.name}?`,
+      options: shuffleWithRng([target.subregion, ...distractors], rng),
+      correctAnswer: target.subregion,
+      explanation: `${target.name} is part of ${target.subregion}.`,
     });
   }
 
   // 4. Currency
-  {
+  if (target.currency && !target.currency.startsWith("No single")) {
     const distractors = pickRandomDistractors(
       all,
-      (c) => c.id === target.id || c.currency === target.currency,
+      (c) =>
+        c.id === target.id ||
+        !c.currency ||
+        c.currency.startsWith("No single") ||
+        c.currency === target.currency,
       3,
       rng
     ).map((c) => c.currency);
@@ -184,30 +200,14 @@ function buildCountryBonusPool(
     });
   }
 
-  // 5. Landmark
-  {
+  // 5. Language
+  if (target.languages && target.languages !== "Varies locally") {
     const distractors = pickRandomDistractors(
       all,
-      (c) => c.id === target.id || c.landmark === target.landmark,
-      3,
-      rng
-    ).map((c) => c.landmark);
-    q.push({
-      id: `${target.id}-landmark`,
-      kind: "landmark",
-      categoryLabel: "Landmark",
-      prompt: `Which famous landmark is located in ${target.name}?`,
-      options: shuffleWithRng([target.landmark, ...distractors], rng),
-      correctAnswer: target.landmark,
-      explanation: `${target.landmark} is one of the best-known landmarks in ${target.name}.`,
-    });
-  }
-
-  // 6. Official language
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) => c.id === target.id || c.languages === target.languages,
+      (c) =>
+        c.id === target.id ||
+        c.languages === "Varies locally" ||
+        c.languages === target.languages,
       3,
       rng
     ).map((c) => c.languages);
@@ -218,11 +218,149 @@ function buildCountryBonusPool(
       prompt: `Which language(s) are officially spoken in ${target.name}?`,
       options: shuffleWithRng([target.languages, ...distractors], rng),
       correctAnswer: target.languages,
-      explanation: `People in ${target.name} speak ${target.languages}.`,
+      explanation: `Common official language(s) in ${target.name}: ${target.languages}.`,
     });
   }
 
-  // 7. Neighbouring country
+  // 6. Calling code (new dynamic theme!)
+  if (target.callingCode) {
+    const distinctCodes = Array.from(
+      new Set(
+        all
+          .map((c) => c.callingCode)
+          .filter((x): x is string => Boolean(x && x !== target.callingCode))
+      )
+    );
+    const distractors = shuffleWithRng(distinctCodes, rng).slice(0, 3);
+    q.push({
+      id: `${target.id}-calling`,
+      kind: "calling_code",
+      categoryLabel: "Dialing code",
+      prompt: `What is the international phone calling code for ${target.name}?`,
+      options: shuffleWithRng([target.callingCode, ...distractors], rng),
+      correctAnswer: target.callingCode,
+      explanation: `Phone numbers in ${target.name} start with ${target.callingCode}.`,
+    });
+  }
+
+  // 7. Internet domain / TLD (new dynamic theme!)
+  if (target.tld) {
+    const distinctTlds = Array.from(
+      new Set(
+        all
+          .map((c) => c.tld)
+          .filter((x): x is string => Boolean(x && x !== target.tld))
+      )
+    );
+    const distractors = shuffleWithRng(distinctTlds, rng).slice(0, 3);
+    q.push({
+      id: `${target.id}-tld`,
+      kind: "tld",
+      categoryLabel: "Web domain",
+      prompt: `Which country web domain belongs to ${target.name}?`,
+      options: shuffleWithRng([target.tld, ...distractors], rng),
+      correctAnswer: target.tld,
+      explanation: `Websites registered for ${target.name} use the ${target.tld} domain.`,
+    });
+  }
+
+  // 8. Hemisphere (new dynamic theme!)
+  {
+    const ns = target.lat >= 0 ? "Northern" : "Southern";
+    const ew = target.lng >= 0 ? "Eastern" : "Western";
+    const correct = `${ns} & ${ew}`;
+    q.push({
+      id: `${target.id}-hemisphere`,
+      kind: "hemisphere",
+      categoryLabel: "Hemispheres",
+      prompt: `Which pair of hemispheres contains ${target.name}?`,
+      options: shuffleWithRng(
+        [
+          "Northern & Eastern",
+          "Northern & Western",
+          "Southern & Eastern",
+          "Southern & Western",
+        ],
+        rng
+      ),
+      correctAnswer: correct,
+      explanation: `${target.name} lies in the ${correct} hemispheres.`,
+    });
+  }
+
+  // 9. Landlocked vs Coastal (new dynamic theme!)
+  if (typeof target.landlocked === "boolean") {
+    const correct = target.landlocked
+      ? "Landlocked (no ocean coastline)"
+      : "Coastal / Island (touches sea or ocean)";
+    q.push({
+      id: `${target.id}-landlocked`,
+      kind: "landlocked",
+      categoryLabel: "Coastline",
+      prompt: `Which statement best describes ${target.name}'s coastline?`,
+      options: shuffleWithRng(
+        [
+          "Landlocked (no ocean coastline)",
+          "Coastal / Island (touches sea or ocean)",
+        ],
+        rng
+      ),
+      correctAnswer: correct,
+      explanation: target.landlocked
+        ? `${target.name} is completely surrounded by land.`
+        : `${target.name} has a coastline opening onto a sea or ocean.`,
+    });
+  }
+
+  // 10. Border count
+  {
+    const base = target.borderCount;
+    const rawOpts = new Set<string>([String(base)]);
+    for (const delta of [1, 2, 3, -1, 4, 5]) {
+      if (rawOpts.size >= 4) break;
+      const val = base + delta;
+      if (val >= 0) rawOpts.add(String(val));
+    }
+    q.push({
+      id: `${target.id}-borders`,
+      kind: "border_count",
+      categoryLabel: "Borders",
+      prompt: `How many countries share a direct land border with ${target.name}?`,
+      options: shuffleWithRng(Array.from(rawOpts), rng),
+      correctAnswer: String(base),
+      explanation:
+        base === 0
+          ? `${target.name} has 0 direct land borders.`
+          : `${target.name} borders ${base} ${base === 1 ? "country" : "countries"}.`,
+    });
+  }
+
+  // 11. Approximate area (new dynamic theme!)
+  if (target.areaKm2 && target.areaKm2 > 0) {
+    const answer = formatArea(target.areaKm2);
+    const distractors = pickRandomDistractors(
+      all,
+      (c) =>
+        c.id === target.id ||
+        !c.areaKm2 ||
+        Math.abs(c.areaKm2 - target.areaKm2!) / target.areaKm2! < 0.35,
+      3,
+      rng
+    ).map((c) => formatArea(c.areaKm2!));
+    if (distractors.length === 3) {
+      q.push({
+        id: `${target.id}-area`,
+        kind: "area",
+        categoryLabel: "Land area",
+        prompt: `What is the approximate total area of ${target.name}?`,
+        options: shuffleWithRng([answer, ...distractors], rng),
+        correctAnswer: answer,
+        explanation: `${target.name} covers roughly ${answer}.`,
+      });
+    }
+  }
+
+  // 12. Neighbour (when landlocked/bordering)
   if (target.neighbours[0] && !target.neighbours[0].includes("No land")) {
     const answer = target.neighbours[0];
     const distractors = pickRandomDistractors(
@@ -245,26 +383,66 @@ function buildCountryBonusPool(
     });
   }
 
-  // 8. Population
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) => c.id === target.id || c.population === target.population,
-      3,
-      rng
-    ).map((c) => c.population);
-    q.push({
-      id: `${target.id}-population`,
-      kind: "population",
-      categoryLabel: "Population",
-      prompt: `Roughly how many people live in ${target.name}?`,
-      options: shuffleWithRng([target.population, ...distractors], rng),
-      correctAnswer: target.population,
-      explanation: `${target.name} has a population of ${target.population}.`,
-    });
+  // 13. Curated extras (when present for this country)
+  if (target.landmark) {
+    const withLandmarks = all.filter((c) => c.landmark && c.id !== target.id);
+    if (withLandmarks.length >= 3) {
+      const distractors = shuffleWithRng(withLandmarks, rng)
+        .slice(0, 3)
+        .map((c) => c.landmark!);
+      q.push({
+        id: `${target.id}-landmark`,
+        kind: "landmark",
+        categoryLabel: "Landmark",
+        prompt: `Which famous landmark is located in ${target.name}?`,
+        options: shuffleWithRng([target.landmark, ...distractors], rng),
+        correctAnswer: target.landmark,
+        explanation: `${target.landmark} is one of the best-known landmarks in ${target.name}.`,
+      });
+    }
   }
 
-  // 9. Ranking question
+  if (target.helloWord) {
+    const withHello = all.filter(
+      (c) =>
+        c.helloWord &&
+        c.id !== target.id &&
+        c.helloWord.word !== target.helloWord!.word
+    );
+    if (withHello.length >= 3) {
+      const distractors = shuffleWithRng(withHello, rng)
+        .slice(0, 3)
+        .map((c) => c.helloWord!.word);
+      q.push({
+        id: `${target.id}-hello`,
+        kind: "hello",
+        categoryLabel: "Say hello",
+        prompt: `How do people commonly say "Hello" in ${target.name}?`,
+        options: shuffleWithRng([target.helloWord.word, ...distractors], rng),
+        correctAnswer: target.helloWord.word,
+        explanation: `"${target.helloWord.word}" is a common greeting in ${target.helloWord.language}.`,
+      });
+    }
+  }
+
+  if (target.famousPerson) {
+    const withPeople = all.filter((c) => c.famousPerson && c.id !== target.id);
+    if (withPeople.length >= 3) {
+      const distractors = shuffleWithRng(withPeople, rng)
+        .slice(0, 3)
+        .map((c) => c.famousPerson!.name);
+      q.push({
+        id: `${target.id}-famous`,
+        kind: "famous_person",
+        categoryLabel: "Famous figure",
+        prompt: `Which famous person is closely linked with ${target.name}?`,
+        options: shuffleWithRng([target.famousPerson.name, ...distractors], rng),
+        correctAnswer: target.famousPerson.name,
+        explanation: `${target.famousPerson.name} (${target.famousPerson.role}).`,
+      });
+    }
+  }
+
   if (target.rankingQuestion) {
     q.push({
       id: `${target.id}-ranking`,
@@ -277,159 +455,65 @@ function buildCountryBonusPool(
     });
   }
 
-  // 10. Ocean / sea bordered
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) => c.id === target.id || c.ocean === target.ocean,
-      3,
-      rng
-    ).map((c) => c.ocean);
+  if (target.twoTruthsLie) {
     q.push({
-      id: `${target.id}-ocean`,
-      kind: "ocean",
-      categoryLabel: "Oceans & seas",
-      prompt: `Which ocean or sea borders ${target.name}?`,
-      options: shuffleWithRng([target.ocean, ...distractors], rng),
-      correctAnswer: target.ocean,
-      explanation: `${target.name}: ${target.ocean}.`,
+      id: `${target.id}-2t1l`,
+      kind: "two_truths_lie",
+      categoryLabel: "2 truths & 1 lie",
+      prompt: `Two statements about ${target.name} are true and one is false. Spot the LIE:`,
+      options: shuffleWithRng(
+        [...target.twoTruthsLie.truths, target.twoTruthsLie.lie],
+        rng
+      ),
+      correctAnswer: target.twoTruthsLie.lie,
+      explanation: target.twoTruthsLie.explanation,
     });
   }
 
-  // 11. Hello word
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) =>
-        c.id === target.id || c.helloWord.word === target.helloWord.word,
-      3,
-      rng
-    ).map((c) => c.helloWord.word);
+  if (target.antipode) {
     q.push({
-      id: `${target.id}-hello`,
-      kind: "hello",
-      categoryLabel: "Say hello",
-      prompt: `How do people commonly say "Hello" in ${target.name}?`,
-      options: shuffleWithRng([target.helloWord.word, ...distractors], rng),
-      correctAnswer: target.helloWord.word,
-      explanation: `"${target.helloWord.word}" is a common greeting in ${target.helloWord.language}.`,
+      id: `${target.id}-antipode`,
+      kind: "antipode",
+      categoryLabel: "Antipodes",
+      prompt: `If you dug straight through the Earth from ${target.name}, where would you pop out?`,
+      options: shuffleWithRng([...target.antipode.options], rng),
+      correctAnswer: target.antipode.answer,
+      explanation: target.antipode.explanation,
     });
   }
 
-  // 12. Famous person
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) =>
-        c.id === target.id ||
-        c.famousPerson.name === target.famousPerson.name,
-      3,
-      rng
-    ).map((c) => c.famousPerson.name);
+  // Interactive world map click & country shape when valid ISO numeric ID exists
+  if (target.isoNumeric && target.isoNumeric !== "000") {
     q.push({
-      id: `${target.id}-famous`,
-      kind: "famous_person",
-      categoryLabel: "Famous figure",
-      prompt: `Which famous person is closely linked with ${target.name}?`,
-      options: shuffleWithRng([target.famousPerson.name, ...distractors], rng),
-      correctAnswer: target.famousPerson.name,
-      explanation: `${target.famousPerson.name} (${target.famousPerson.role}) is famously connected with ${target.name}.`,
+      id: `${target.id}-world-map`,
+      kind: "world_map_click",
+      categoryLabel: "World map",
+      prompt: `Find and click ${target.name} on the world map.`,
+      options: [],
+      correctAnswer: target.isoNumeric,
+      explanation: `${target.name} is located in ${target.subregion || target.continent}.`,
+      hint: `Hint: look in ${target.subregion || target.continent}.`,
+    });
+
+    const shapePool = all.filter(
+      (c) => c.id !== target.id && c.isoNumeric && c.isoNumeric !== "000"
+    );
+    const shapeDistractors = shuffleWithRng(shapePool, rng).slice(0, 3);
+    const combined = shuffleWithRng([target, ...shapeDistractors], rng);
+    q.push({
+      id: `${target.id}-shape`,
+      kind: "country_shape",
+      categoryLabel: "Country shape",
+      prompt: `Which silhouette matches the shape of ${target.name}?`,
+      options: combined.map((c) => c.name),
+      shapeOptionIds: combined.map((c) => c.isoNumeric),
+      correctAnswer: target.name,
+      explanation: `That's the outline of ${target.name} in ${target.continent}.`,
     });
   }
 
-  // 13. Two truths and a lie
-  q.push({
-    id: `${target.id}-2t1l`,
-    kind: "two_truths_lie",
-    categoryLabel: "2 truths & 1 lie",
-    prompt: `Two statements about ${target.name} are true and one is false. Spot the LIE:`,
-    options: shuffleWithRng(
-      [...target.twoTruthsLie.truths, target.twoTruthsLie.lie],
-      rng
-    ),
-    correctAnswer: target.twoTruthsLie.lie,
-    explanation: target.twoTruthsLie.explanation,
-  });
-
-  // 14. Antipode
-  q.push({
-    id: `${target.id}-antipode`,
-    kind: "antipode",
-    categoryLabel: "Antipodes",
-    prompt: `If you dug straight through the centre of the Earth from ${target.name}, where would you pop out?`,
-    options: shuffleWithRng([...target.antipode.options], rng),
-    correctAnswer: target.antipode.answer,
-    explanation: target.antipode.explanation,
-  });
-
-  // 15. Border count
-  {
-    const base = target.borderCount;
-    const rawOpts = new Set<string>([String(base)]);
-    for (const delta of [1, 2, 3, -1, 4, 5]) {
-      if (rawOpts.size >= 4) break;
-      const val = base + delta;
-      if (val >= 0) rawOpts.add(String(val));
-    }
-    q.push({
-      id: `${target.id}-borders`,
-      kind: "border_count",
-      categoryLabel: "Borders",
-      prompt: `How many countries share a land border with ${target.name}?`,
-      options: shuffleWithRng(Array.from(rawOpts), rng),
-      correctAnswer: String(base),
-      explanation:
-        base === 0
-          ? `${target.name} is an island nation with 0 land borders.`
-          : `${target.name} shares land borders with ${base} ${base === 1 ? "country" : "countries"}.`,
-    });
-  }
-
-  // 16. National emblem
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (c) => c.id === target.id || c.emblem === target.emblem,
-      3,
-      rng
-    ).map((c) => c.emblem);
-    q.push({
-      id: `${target.id}-emblem`,
-      kind: "emblem",
-      categoryLabel: "National emblem",
-      prompt: `Which national symbol or emblem represents ${target.name}?`,
-      options: shuffleWithRng([target.emblem, ...distractors], rng),
-      correctAnswer: target.emblem,
-      explanation: `${target.emblem} is a signature symbol of ${target.name}.`,
-    });
-  }
-
-  // 17. Extra signature trivia
-  q.push({
-    id: `${target.id}-extra`,
-    kind: "known_for",
-    categoryLabel: "Signature trivia",
-    prompt: target.extraTrivia.prompt,
-    options: shuffleWithRng([...target.extraTrivia.options], rng),
-    correctAnswer: target.extraTrivia.answer,
-    explanation: target.extraTrivia.explanation,
-  });
-
-  // Always include 1 interactive map question + 1 shape guess + 5 varied MCQs
-  const mustHaveIds = new Set([
-    `${target.id}-world-map`,
-    `${target.id}-shape`,
-    `${target.id}-capital`,
-  ]);
-  const mustHaves = q.filter((item) => mustHaveIds.has(item.id));
-  const rest = shuffleWithRng(
-    q.filter((item) => !mustHaveIds.has(item.id)),
-    rng
-  );
-
-  // Pick 4 from rest, then order so capital comes early, shape mid, map click nicely placed
-  const selected = shuffleWithRng([...mustHaves, ...rest.slice(0, 4)], rng);
-  return selected.slice(0, BONUS_QUESTION_COUNT);
+  // Shuffle generously so every round feels fresh and un-fixed!
+  return shuffleWithRng(q, rng).slice(0, BONUS_QUESTION_COUNT);
 }
 
 function buildStateBonusPool(
@@ -459,7 +543,35 @@ function buildStateBonusPool(
     });
   }
 
-  // 2. Neighbouring state
+  // 2. State vs Union Territory
+  q.push({
+    id: `${target.id}-type`,
+    kind: "state_type",
+    categoryLabel: "Classification",
+    prompt: `In India, is ${target.name} a State or a Union Territory?`,
+    options: shuffleWithRng(["State", "Union Territory"], rng),
+    correctAnswer: target.isUnionTerritory ? "Union Territory" : "State",
+    explanation: `${target.name} is a ${label} of India.`,
+  });
+
+  // 3. Geographic Zone / Region
+  {
+    const zones = Array.from(
+      new Set(all.map((s) => s.region).filter((r) => r !== target.region))
+    );
+    const distractors = shuffleWithRng(zones, rng).slice(0, 3);
+    q.push({
+      id: `${target.id}-region`,
+      kind: "region",
+      categoryLabel: "Region",
+      prompt: `Which part of India is ${target.name} located in?`,
+      options: shuffleWithRng([target.region, ...distractors], rng),
+      correctAnswer: target.region,
+      explanation: `${target.name} sits in the ${target.region} region of India.`,
+    });
+  }
+
+  // 4. Neighbouring state
   if (target.neighbours[0] && !target.neighbours[0].includes("No land")) {
     const answer = target.neighbours[0];
     const distractors = pickRandomDistractors(
@@ -482,7 +594,7 @@ function buildStateBonusPool(
     });
   }
 
-  // 3. Language
+  // 5. Language
   {
     const distractors = pickRandomDistractors(
       all,
@@ -501,14 +613,17 @@ function buildStateBonusPool(
     });
   }
 
-  // 4. Landmark
-  {
+  // 6. Landmark
+  if (target.landmark) {
     const distractors = pickRandomDistractors(
       all,
-      (s) => s.id === target.id || s.landmark === target.landmark,
+      (s) =>
+        s.id === target.id ||
+        !s.landmark ||
+        s.landmark === target.landmark,
       3,
       rng
-    ).map((s) => s.landmark);
+    ).map((s) => s.landmark!);
     q.push({
       id: `${target.id}-landmark`,
       kind: "landmark",
@@ -520,20 +635,7 @@ function buildStateBonusPool(
     });
   }
 
-  // 5. Ranking
-  if (target.rankingQuestion) {
-    q.push({
-      id: `${target.id}-ranking`,
-      kind: "ranking",
-      categoryLabel: "India rank",
-      prompt: target.rankingQuestion.prompt,
-      options: shuffleWithRng([...target.rankingQuestion.options], rng),
-      correctAnswer: target.rankingQuestion.answer,
-      explanation: target.rankingQuestion.explanation,
-    });
-  }
-
-  // 6. Water body / coast
+  // 7. Water body / coast
   {
     const distractors = pickRandomDistractors(
       all,
@@ -545,69 +647,35 @@ function buildStateBonusPool(
       id: `${target.id}-water`,
       kind: "ocean",
       categoryLabel: "Coast & rivers",
-      prompt: `Which coastal water body or geography describes ${target.name}?`,
+      prompt: `Which water body or geography describes ${target.name}?`,
       options: shuffleWithRng([target.waterBody, ...distractors], rng),
       correctAnswer: target.waterBody,
       explanation: `${target.name}: ${target.waterBody}.`,
     });
   }
 
-  // 7. Hello greeting
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (s) =>
-        s.id === target.id || s.helloWord.word === target.helloWord.word,
-      3,
-      rng
-    ).map((s) => s.helloWord.word);
-    q.push({
-      id: `${target.id}-hello`,
-      kind: "hello",
-      categoryLabel: "Say hello",
-      prompt: `Which traditional greeting is commonly heard in ${target.name}?`,
-      options: shuffleWithRng([target.helloWord.word, ...distractors], rng),
-      correctAnswer: target.helloWord.word,
-      explanation: `"${target.helloWord.word}" is used in ${target.helloWord.language}.`,
-    });
-  }
-
-  // 8. Famous person
+  // 8. State animal symbol
   {
     const distractors = pickRandomDistractors(
       all,
       (s) =>
         s.id === target.id ||
-        s.famousPerson.name === target.famousPerson.name,
+        s.stateAnimalOrBird === target.stateAnimalOrBird,
       3,
       rng
-    ).map((s) => s.famousPerson.name);
+    ).map((s) => s.stateAnimalOrBird);
     q.push({
-      id: `${target.id}-famous`,
-      kind: "famous_person",
-      categoryLabel: "Famous figure",
-      prompt: `Who is closely connected with ${target.name}?`,
-      options: shuffleWithRng([target.famousPerson.name, ...distractors], rng),
-      correctAnswer: target.famousPerson.name,
-      explanation: `${target.famousPerson.name} (${target.famousPerson.role}).`,
+      id: `${target.id}-emblem`,
+      kind: "emblem",
+      categoryLabel: "State symbol",
+      prompt: `Which animal is an official symbol of ${target.name}?`,
+      options: shuffleWithRng([target.stateAnimalOrBird, ...distractors], rng),
+      correctAnswer: target.stateAnimalOrBird,
+      explanation: `${target.stateAnimalOrBird} is associated with ${target.name}.`,
     });
   }
 
-  // 9. Two truths & 1 lie
-  q.push({
-    id: `${target.id}-2t1l`,
-    kind: "two_truths_lie",
-    categoryLabel: "2 truths & 1 lie",
-    prompt: `Two statements about ${target.name} are true and one is false. Spot the LIE:`,
-    options: shuffleWithRng(
-      [...target.twoTruthsLie.truths, target.twoTruthsLie.lie],
-      rng
-    ),
-    correctAnswer: target.twoTruthsLie.lie,
-    explanation: target.twoTruthsLie.explanation,
-  });
-
-  // 10. Border count
+  // 9. Border count
   {
     const base = target.borderCount;
     const rawOpts = new Set<string>([String(base)]);
@@ -630,35 +698,17 @@ function buildStateBonusPool(
     });
   }
 
-  // 11. State animal / emblem
-  {
+  // 10. Population
+  if (target.population) {
     const distractors = pickRandomDistractors(
       all,
       (s) =>
         s.id === target.id ||
-        s.stateAnimalOrBird === target.stateAnimalOrBird,
+        !s.population ||
+        s.population === target.population,
       3,
       rng
-    ).map((s) => s.stateAnimalOrBird);
-    q.push({
-      id: `${target.id}-emblem`,
-      kind: "emblem",
-      categoryLabel: "State symbol",
-      prompt: `Which animal is the official symbol of ${target.name}?`,
-      options: shuffleWithRng([target.stateAnimalOrBird, ...distractors], rng),
-      correctAnswer: target.stateAnimalOrBird,
-      explanation: `The ${target.stateAnimalOrBird} is the official animal symbol of ${target.name}.`,
-    });
-  }
-
-  // 12. Population
-  {
-    const distractors = pickRandomDistractors(
-      all,
-      (s) => s.id === target.id || s.population === target.population,
-      3,
-      rng
-    ).map((s) => s.population);
+    ).map((s) => s.population!);
     q.push({
       id: `${target.id}-population`,
       kind: "population",
@@ -670,33 +720,64 @@ function buildStateBonusPool(
     });
   }
 
-  // 13. Extra signature trivia
-  q.push({
-    id: `${target.id}-extra`,
-    kind: "known_for",
-    categoryLabel: "Known for",
-    prompt: target.extraTrivia.prompt,
-    options: shuffleWithRng([...target.extraTrivia.options], rng),
-    correctAnswer: target.extraTrivia.answer,
-    explanation: target.extraTrivia.explanation,
-  });
+  // 11. Approximate area
+  if (target.areaKm2) {
+    const answer = formatArea(target.areaKm2);
+    const distractors = pickRandomDistractors(
+      all,
+      (s) => s.id === target.id || !s.areaKm2,
+      3,
+      rng
+    ).map((s) => formatArea(s.areaKm2!));
+    q.push({
+      id: `${target.id}-area`,
+      kind: "area",
+      categoryLabel: "Land area",
+      prompt: `Roughly how large is ${target.name} by land area?`,
+      options: shuffleWithRng([answer, ...distractors], rng),
+      correctAnswer: answer,
+      explanation: `${target.name} spans about ${answer}.`,
+    });
+  }
 
-  // Always include capital + ranking (when available) + 2 truths & a lie
-  const mustHaveIds = new Set([
-    `${target.id}-capital`,
-    `${target.id}-ranking`,
-    `${target.id}-2t1l`,
-  ]);
-  const mustHaves = q.filter((item) => mustHaveIds.has(item.id));
-  const rest = shuffleWithRng(
-    q.filter((item) => !mustHaveIds.has(item.id)),
-    rng
-  );
+  // 12. Ranking (when present)
+  if (target.rankingQuestion) {
+    q.push({
+      id: `${target.id}-ranking`,
+      kind: "ranking",
+      categoryLabel: "India rank",
+      prompt: target.rankingQuestion.prompt,
+      options: shuffleWithRng([...target.rankingQuestion.options], rng),
+      correctAnswer: target.rankingQuestion.answer,
+      explanation: target.rankingQuestion.explanation,
+    });
+  }
 
-  return shuffleWithRng(
-    [...mustHaves, ...rest.slice(0, BONUS_QUESTION_COUNT - mustHaves.length)],
-    rng
-  ).slice(0, BONUS_QUESTION_COUNT);
+  // 13. Greeting (when present)
+  if (target.helloWord) {
+    const withHello = all.filter(
+      (s) =>
+        s.helloWord &&
+        s.id !== target.id &&
+        s.helloWord.word !== target.helloWord!.word
+    );
+    if (withHello.length >= 3) {
+      const distractors = shuffleWithRng(withHello, rng)
+        .slice(0, 3)
+        .map((s) => s.helloWord!.word);
+      q.push({
+        id: `${target.id}-hello`,
+        kind: "hello",
+        categoryLabel: "Say hello",
+        prompt: `Which greeting is commonly heard in ${target.name}?`,
+        options: shuffleWithRng([target.helloWord.word, ...distractors], rng),
+        correctAnswer: target.helloWord.word,
+        explanation: `"${target.helloWord.word}" is used in ${target.helloWord.language}.`,
+      });
+    }
+  }
+
+  return shuffleWithRng(q, rng).slice(0, BONUS_QUESTION_COUNT);
 }
 
 export function createRound(
@@ -710,12 +791,16 @@ export function createRound(
       ? buildCountryBonusPool(target, rng)
       : buildStateBonusPool(target, rng);
 
+  const tileRevealOrder = shuffleWithRng([0, 1, 2, 3, 4, 5], rng);
+
   return {
     roundId: `${mode}-${target.id}-${seed}`,
     mode,
     target,
     phase: "main",
     guesses: [],
+    tileRevealOrder,
+    revealedTiles: [], // 6 parts covered initially; 1 revealed randomly per wrong guess
     mainSolved: false,
     mainRevealed: false,
     mainPoints: 0,
