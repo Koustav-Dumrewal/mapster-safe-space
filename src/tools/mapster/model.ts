@@ -17,6 +17,7 @@ import {
   createSeededRng,
   haversineDistanceKm,
   pickRandomDistractors,
+  pickUniqueValues,
   shuffleWithRng,
 } from "./geo";
 
@@ -118,16 +119,13 @@ function buildCountryBonusPool(
 
   // 1. Capital
   if (target.capital && target.capital !== "No official capital") {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (c) =>
-        c.id === target.id ||
-        !c.capital ||
-        c.capital === "No official capital" ||
-        c.capital === target.capital,
+      (c) => (c.id !== target.id && c.capital !== "No official capital" ? c.capital : undefined),
+      target.capital,
       3,
       rng
-    ).map((c) => c.capital);
+    );
     q.push({
       id: `${target.id}-capital`,
       kind: "capital",
@@ -179,16 +177,13 @@ function buildCountryBonusPool(
 
   // 4. Currency
   if (target.currency && !target.currency.startsWith("No single")) {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (c) =>
-        c.id === target.id ||
-        !c.currency ||
-        c.currency.startsWith("No single") ||
-        c.currency === target.currency,
+      (c) => (c.id !== target.id && !c.currency.startsWith("No single") ? c.currency : undefined),
+      target.currency,
       3,
       rng
-    ).map((c) => c.currency);
+    );
     q.push({
       id: `${target.id}-currency`,
       kind: "currency",
@@ -202,15 +197,13 @@ function buildCountryBonusPool(
 
   // 5. Language
   if (target.languages && target.languages !== "Varies locally") {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (c) =>
-        c.id === target.id ||
-        c.languages === "Varies locally" ||
-        c.languages === target.languages,
+      (c) => (c.id !== target.id && c.languages !== "Varies locally" ? c.languages : undefined),
+      target.languages,
       3,
       rng
-    ).map((c) => c.languages);
+    );
     q.push({
       id: `${target.id}-language`,
       kind: "language",
@@ -596,12 +589,13 @@ function buildStateBonusPool(
 
   // 5. Language
   {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (s) => s.id === target.id || s.languages === target.languages,
+      (s) => (s.id !== target.id ? s.languages : undefined),
+      target.languages,
       3,
       rng
-    ).map((s) => s.languages);
+    );
     q.push({
       id: `${target.id}-language`,
       kind: "language",
@@ -637,12 +631,13 @@ function buildStateBonusPool(
 
   // 7. Water body / coast
   {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (s) => s.id === target.id || s.waterBody === target.waterBody,
+      (s) => (s.id !== target.id ? s.waterBody : undefined),
+      target.waterBody,
       3,
       rng
-    ).map((s) => s.waterBody);
+    );
     q.push({
       id: `${target.id}-water`,
       kind: "ocean",
@@ -656,14 +651,13 @@ function buildStateBonusPool(
 
   // 8. State animal symbol
   {
-    const distractors = pickRandomDistractors(
+    const distractors = pickUniqueValues(
       all,
-      (s) =>
-        s.id === target.id ||
-        s.stateAnimalOrBird === target.stateAnimalOrBird,
+      (s) => (s.id !== target.id ? s.stateAnimalOrBird : undefined),
+      target.stateAnimalOrBird,
       3,
       rng
-    ).map((s) => s.stateAnimalOrBird);
+    );
     q.push({
       id: `${target.id}-emblem`,
       kind: "emblem",
@@ -791,6 +785,23 @@ export function createRound(
       ? buildCountryBonusPool(target, rng)
       : buildStateBonusPool(target, rng);
 
+  // Safety pass: guarantee zero duplicate option text in any MCQ
+  const dedupedBonus = bonusQuestions.map((bq) => {
+    if (bq.kind === "world_map_click" || bq.kind === "country_shape") {
+      return bq;
+    }
+    const seen = new Set<string>();
+    const uniqueOptions: string[] = [];
+    for (const opt of bq.options) {
+      const key = opt.trim().toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueOptions.push(opt);
+      }
+    }
+    return { ...bq, options: uniqueOptions };
+  });
+
   const tileRevealOrder = shuffleWithRng([0, 1, 2, 3, 4, 5], rng);
 
   return {
@@ -804,7 +815,7 @@ export function createRound(
     mainSolved: false,
     mainRevealed: false,
     mainPoints: 0,
-    bonusQuestions,
+    bonusQuestions: dedupedBonus,
     bonusIndex: 0,
     bonusRecords: [],
     bonusPoints: 0,

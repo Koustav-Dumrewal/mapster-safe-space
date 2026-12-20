@@ -100,3 +100,28 @@ export function pickRandomDistractors<T>(
   const candidates = shuffleWithRng(pool.filter((item) => !exclude(item)), rng);
   return candidates.slice(0, count);
 }
+
+/**
+ * Picks up to `count` unique distractor strings (case-insensitive deduplication)
+ * so two MCQ options can never display the same value twice.
+ */
+export function pickUniqueValues<T>(
+  pool: T[],
+  getValue: (item: T) => string | undefined,
+  correctValue: string,
+  count: number,
+  rng: () => number
+): string[] {
+  const seen = new Set<string>([correctValue.trim().toLowerCase()]);
+  const result: string[] = [];
+  for (const item of shuffleWithRng(pool, rng)) {
+    const raw = getValue(item);
+    if (!raw) continue;
+    const key = raw.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(raw);
+    if (result.length >= count) break;
+  }
+  return result;
+}
