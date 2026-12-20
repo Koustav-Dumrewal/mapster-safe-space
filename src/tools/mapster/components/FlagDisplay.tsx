@@ -13,6 +13,8 @@ type Props = {
 };
 
 const TOTAL_TILES = 6;
+const COLS = 3;
+const ROWS = 2;
 
 export function FlagDisplay({
   iso2,
@@ -21,24 +23,35 @@ export function FlagDisplay({
   fullyRevealed,
 }: Props) {
   const revealedSet = new Set(revealedTiles);
+  const code = iso2.toLowerCase();
 
   return (
     <div className={styles.flagStage}>
-      <div
-        className={`${styles.flagFrame} fi fi-${iso2.toLowerCase()}`}
-        role="img"
-        aria-label={
-          revealedName
-            ? `National flag of ${revealedName}`
-            : `Mystery country flag with ${
-                fullyRevealed ? 6 : revealedTiles.length
-              } of 6 parts revealed`
-        }
-      >
-        {!fullyRevealed && (
-          <div className={styles.flagTileGrid} aria-hidden="true">
+      {fullyRevealed ? (
+        <div
+          className={`${styles.flagFrame} ${styles.flagFrameRevealed} fi fi-${code}`}
+          role="img"
+          aria-label={
+            revealedName
+              ? `National flag of ${revealedName}`
+              : "Revealed country flag"
+          }
+        />
+      ) : (
+        <div
+          className={styles.flagFrame}
+          role="img"
+          aria-label={`Mystery country flag with ${revealedTiles.length} of 6 parts revealed`}
+        >
+          <div className={styles.flagTileGrid}>
             {Array.from({ length: TOTAL_TILES }, (_, i) => {
               const isOpen = revealedSet.has(i);
+              const col = i % COLS;
+              const row = Math.floor(i / COLS);
+              // Map slice cleanly across the 3x2 grid (0%, 50%, 100% X; 0%, 100% Y)
+              const posX = col === 0 ? "0%" : col === 1 ? "50%" : "100%";
+              const posY = row === 0 ? "0%" : "100%";
+
               return (
                 <div
                   key={i}
@@ -46,13 +59,27 @@ export function FlagDisplay({
                     isOpen ? styles.flagTileOpen : styles.flagTileCovered
                   }`}
                 >
-                  {!isOpen && <span className={styles.flagTileMark}>?</span>}
+                  {isOpen ? (
+                    <span
+                      className={`${styles.flagSlice} fi fi-${code}`}
+                      style={{
+                        backgroundSize: `${COLS * 100}% ${ROWS * 100}%`,
+                        backgroundPosition: `${posX} ${posY}`,
+                      }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span className={styles.flagTileMark} aria-hidden="true">
+                      ?
+                    </span>
+                  )}
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
       {!fullyRevealed && (
         <span className={styles.flagTileCaption}>
           {revealedTiles.length} / {TOTAL_TILES} parts revealed

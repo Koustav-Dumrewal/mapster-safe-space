@@ -61,6 +61,8 @@ export type MapsterProps = ToolProps & {
   initialMode?: GameMode;
 };
 
+type ModeMap<T> = Record<GameMode, T>;
+
 export function Mapster({
   initialMode = "global",
   soundEnabled: hostSoundEnabled,
@@ -71,12 +73,25 @@ export function Mapster({
   const [hydrated, setHydrated] = useState(false);
   const [mode, setMode] = useState<GameMode>(initialMode);
   const [progress, setProgress] = useState<StoredProgress>(defaultProgress);
-  const [round, setRound] = useState<ActiveRound | null>(null);
-  const [allCompletedMode, setAllCompletedMode] = useState(false);
-  /** In-puzzle streak starts at 0, increments on correct, resets to 0 on wrong or new puzzle */
-  const [streak, setStreak] = useState(0);
 
-  const [query, setQuery] = useState("");
+  // Preserve independent puzzle & progress per mode when switching between Global & National
+  const [roundsByMode, setRoundsByMode] = useState<ModeMap<ActiveRound | null>>({
+    global: null,
+    national: null,
+  });
+  const [streaksByMode, setStreaksByMode] = useState<ModeMap<number>>({
+    global: 0,
+    national: 0,
+  });
+  const [completedByMode, setCompletedByMode] = useState<ModeMap<boolean>>({
+    global: false,
+    national: false,
+  });
+  const [queryByMode, setQueryByMode] = useState<ModeMap<string>>({
+    global: "",
+    national: "",
+  });
+
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [guessError, setGuessError] = useState<string | null>(null);
 
@@ -90,6 +105,11 @@ export function Mapster({
 
   const soundOn = hostSoundEnabled ?? localSoundEnabled;
   const reducedMotion = hostReducedMotion ?? false;
+
+  const round = roundsByMode[mode];
+  const streak = streaksByMode[mode];
+  const allCompletedMode = completedByMode[mode];
+  const query = queryByMode[mode];
 
   const triggerCelebration = (kind: CelebrationKind, streakVal = 0) => {
     setCelebration(kind);
@@ -112,26 +132,31 @@ export function Mapster({
     };
   }, []);
 
+  /**
+   * Starts a fresh puzzle for the specified mode.
+   * NOTE: Does NOT mark the place as "seen" yet — places are only marked seen
+   * once the round is actually completed, so unattempted/reloaded puzzles can return.
+   */
   const startNewRound = (targetMode: GameMode, currentProgress: StoredProgress) => {
     const nextPlace = pickNextPlace(targetMode, currentProgress);
-    setQuery("");
+    setQueryByMode((prev) => ({ ...prev, [targetMode]: "" }));
     setGuessError(null);
     setDropdownOpen(false);
     setCelebration(null);
     // Always reset streak count to 0 when moving to a new puzzle
-    setStreak(0);
+    setStreaksByMode((prev) => ({ ...prev, [targetMode]: 0 }));
 
     if (!nextPlace) {
-      setRound(null);
-      setAllCompletedMode(true);
+      setRoundsByMode((prev) => ({ ...prev, [targetMode]: null }));
+      setCompletedByMode((prev) => ({ ...prev, [targetMode]: true }));
       return;
     }
 
-    const updated = markPlaceSeen(currentProgress, targetMode, nextPlace.id);
-    setProgress(updated);
-    saveProgress(updated);
-    setAllCompletedMode(false);
-    setRound(createRound(targetMode, nextPlace));
+    setCompletedByMode((prev) => ({ ...prev, [targetMode]: false }));
+    setRoundsByMode((prev) => ({
+      ...prev,
+      [targetMode]: createRound(targetMode, nextPlace),
+    }));
   };
 
   useEffect(() => {
@@ -143,27 +168,45 @@ export function Mapster({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const allPlaces = useMemo(() => getPlacesForMode(mode), [mode]);
+  const allPlaces = useMemo(() => {
+    return [...getPlacesForMode(mode)].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+  }, [mode]);
+
   const seenCount =
     mode === "global"
       ? progress.seenGlobalIds.length
       : progress.seenNationalIds.length;
   const remainingCount = Math.max(0, allPlaces.length - seenCount);
 
+  /**
+   * Lists ALL valid unguessed places when input is empty or whitespace (e.g. pressing Space),
+   * and filters strictly to places containing the typed sequence of characters.
+   */
   const filteredSuggestions = useMemo(() => {
     if (!round) return [];
     const guessedIds = new Set(round.guesses.map((g) => g.placeId));
     const term = query.trim().toLowerCase();
     return allPlaces
       .filter((p) => !guessedIds.has(p.id))
-      .filter((p) => !term || p.name.toLowerCase().includes(term))
-      .slice(0, 12);
+      .filter((p) => !term || p.name.toLowerCase().includes(term));
   }, [allPlaces, query, round]);
 
+  /**
+   * Switching between Global and National preserves each mode's exact active puzzle & progress.
+   * Only creates a puzzle if that mode hasn't been opened yet.
+   */
   const handleModeSwitch = (nextMode: GameMode) => {
-    if (nextMode === mode && !allCompletedMode && round) return;
+    if (nextMode === mode) return;
     setMode(nextMode);
-    startNewRound(nextMode, progress);
+    setGuessError(null);
+    setDropdownOpen(false);
+    setCelebration(null);
+
+    if (!roundsByMode[nextMode] && !completedByMode[nextMode]) {
+      startNewRound(nextMode, progress);
+    }
   };
 
   const handleResetMode = () => {
@@ -174,12 +217,13 @@ export function Mapster({
   };
 
   const applyStreakUpdate = (
+    targetMode: GameMode,
     isCorrect: boolean,
     currentBestProgress: StoredProgress
   ): StoredProgress => {
     if (isCorrect) {
-      const nextStreak = streak + 1;
-      setStreak(nextStreak);
+      const nextStreak = streaksByMode[targetMode] + 1;
+      setStreaksByMode((prev) => ({ ...prev, [targetMode]: nextStreak }));
       const nextBest = Math.max(currentBestProgress.bestStreak, nextStreak);
       const updatedProgress: StoredProgress = {
         ...currentBestProgress,
@@ -189,7 +233,7 @@ export function Mapster({
       setProgress(updatedProgress);
       saveProgress(updatedProgress);
 
-      if (nextStreak >= 10) {
+      if (nextStreak >= 8) {
         playGrandStreakSound(soundOn);
         triggerCelebration("grand_streak", nextStreak);
       } else if (nextStreak >= 3) {
@@ -202,7 +246,7 @@ export function Mapster({
     }
 
     // Wrong guess/answer resets streak to 0
-    setStreak(0);
+    setStreaksByMode((prev) => ({ ...prev, [targetMode]: 0 }));
     const updatedProgress: StoredProgress = {
       ...currentBestProgress,
       currentStreak: 0,
@@ -210,6 +254,10 @@ export function Mapster({
     setProgress(updatedProgress);
     saveProgress(updatedProgress);
     return updatedProgress;
+  };
+
+  const setActiveRound = (nextRound: ActiveRound) => {
+    setRoundsByMode((prev) => ({ ...prev, [nextRound.mode]: nextRound }));
   };
 
   const handleSubmitGuess = (selectedPlace?: AnyPlace) => {
@@ -238,15 +286,15 @@ export function Mapster({
     }
 
     setGuessError(null);
-    setQuery("");
+    setQueryByMode((prev) => ({ ...prev, [mode]: "" }));
     setDropdownOpen(false);
 
     const result = evaluateGuess(mode, round.target, match);
     const nextGuesses = [...round.guesses, result];
 
     if (result.isCorrect) {
-      applyStreakUpdate(true, progress);
-      setRound({
+      applyStreakUpdate(mode, true, progress);
+      setActiveRound({
         ...round,
         guesses: nextGuesses,
         revealedTiles: [0, 1, 2, 3, 4, 5],
@@ -254,9 +302,9 @@ export function Mapster({
         mainPoints: MAIN_PUZZLE_POINTS,
       });
     } else if (nextGuesses.length >= MAX_GUESSES) {
-      applyStreakUpdate(false, progress);
+      applyStreakUpdate(mode, false, progress);
       playWrongSound(soundOn);
-      setRound({
+      setActiveRound({
         ...round,
         guesses: nextGuesses,
         revealedTiles: [0, 1, 2, 3, 4, 5],
@@ -265,7 +313,7 @@ export function Mapster({
       });
     } else {
       // Reveal 1 random hidden flag part with each wrong guess
-      applyStreakUpdate(false, progress);
+      applyStreakUpdate(mode, false, progress);
       const nextRevealCount = Math.min(6, round.revealedTiles.length + 1);
       const nextTiles = round.tileRevealOrder.slice(0, nextRevealCount);
       if (mode === "global") {
@@ -273,7 +321,7 @@ export function Mapster({
       } else {
         playWrongSound(soundOn);
       }
-      setRound({
+      setActiveRound({
         ...round,
         guesses: nextGuesses,
         revealedTiles: nextTiles,
@@ -283,7 +331,7 @@ export function Mapster({
 
   const handleStartBonus = () => {
     if (!round) return;
-    setRound({
+    setActiveRound({
       ...round,
       phase: "bonus",
       bonusIndex: 0,
@@ -303,9 +351,9 @@ export function Mapster({
     if (!isCorrect) {
       playWrongSound(soundOn);
     }
-    applyStreakUpdate(isCorrect, progress);
+    applyStreakUpdate(round.mode, isCorrect, progress);
 
-    setRound({
+    setActiveRound({
       ...round,
       currentQuestionAnswered: true,
       lastSelectedAnswer: value,
@@ -330,7 +378,7 @@ export function Mapster({
 
     const isLast = round.bonusIndex >= round.bonusQuestions.length - 1;
     if (!isLast) {
-      setRound({
+      setActiveRound({
         ...round,
         bonusIndex: round.bonusIndex + 1,
         currentQuestionAnswered: false,
@@ -342,11 +390,13 @@ export function Mapster({
     const finalScore = round.mainPoints + round.bonusPoints;
     const isPerfect = finalScore === TOTAL_ROUND_POINTS;
 
+    // Mark the place as seen ONLY once the round is actually completed
+    const withSeen = markPlaceSeen(progress, round.mode, round.target.id);
     const nextProgress: StoredProgress = {
-      ...progress,
-      totalRoundsPlayed: progress.totalRoundsPlayed + 1,
-      totalPointsEarned: progress.totalPointsEarned + finalScore,
-      perfectRounds: progress.perfectRounds + (isPerfect ? 1 : 0),
+      ...withSeen,
+      totalRoundsPlayed: withSeen.totalRoundsPlayed + 1,
+      totalPointsEarned: withSeen.totalPointsEarned + finalScore,
+      perfectRounds: withSeen.perfectRounds + (isPerfect ? 1 : 0),
     };
     setProgress(nextProgress);
     saveProgress(nextProgress);
@@ -370,7 +420,7 @@ export function Mapster({
       });
     }
 
-    setRound({
+    setActiveRound({
       ...round,
       phase: "summary",
       completedEventSent: true,
@@ -475,7 +525,7 @@ export function Mapster({
         </div>
       </nav>
 
-      {/* Main Responsive Workspace: Split 2-column on PC, vertical flow on Mobile */}
+      {/* Main Responsive Workspace */}
       {!hydrated ? (
         <div className="ss-tool-panel">
           <p className="ss-tool-caption">Preparing your next destination…</p>
@@ -562,7 +612,6 @@ export function Mapster({
               />
             )}
 
-            {/* Mini progress strip under the visual: Star for main, 1..7 with generic hover titles */}
             <div className={styles.roundMeter} aria-label="Round progress">
               <div
                 className={`${styles.meterDot} ${
@@ -651,15 +700,18 @@ export function Mapster({
                         value={query}
                         placeholder={
                           mode === "global"
-                            ? "Type a country name..."
-                            : "Type an Indian state or UT..."
+                            ? "Type a country name (or press Space for all)..."
+                            : "Type an Indian state or UT (or press Space for all)..."
                         }
                         onFocus={() => setDropdownOpen(true)}
                         onBlur={() => {
                           window.setTimeout(() => setDropdownOpen(false), 160);
                         }}
                         onChange={(e) => {
-                          setQuery(e.target.value);
+                          setQueryByMode((prev) => ({
+                            ...prev,
+                            [mode]: e.target.value,
+                          }));
                           setDropdownOpen(true);
                           setGuessError(null);
                         }}

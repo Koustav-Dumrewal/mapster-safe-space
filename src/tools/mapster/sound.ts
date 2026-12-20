@@ -86,10 +86,10 @@ export function playWrongSound(enabled: boolean) {
   playChime(196.0, 0.22, 0.08, "triangle", 0.04); // G3
 }
 
-/** Rising pentatonic wind-chime for 3-9 streaks */
+/** Rising pentatonic wind-chime for 3-7 streaks; grand arpeggio at 8+ */
 export function playStreakSound(enabled: boolean, streakCount = 3) {
   if (!enabled) return;
-  if (streakCount >= 10) {
+  if (streakCount >= 8) {
     playGrandStreakSound(enabled);
     return;
   }

@@ -12,19 +12,17 @@ type Props = {
 };
 
 const STREAK_WORDS: Record<number, string> = {
-  3: "NICE!",
-  4: "GREAT!",
-  5: "BRILLIANT!",
-  6: "AMAZING!",
-  7: "SUPERB!",
-  8: "FANTASTIC!",
-  9: "LEGENDARY!",
-  10: "UNSTOPPABLE!",
+  3: "GREAT!",
+  4: "BRILLIANT!",
+  5: "SUPERB!",
+  6: "FANTASTIC!",
+  7: "LEGENDARY!",
+  8: "UNSTOPPABLE!",
 };
 
 export function getStreakWord(count: number): string {
-  if (count >= 10) return STREAK_WORDS[10];
-  return STREAK_WORDS[count] ?? "NICE!";
+  if (count >= 8) return STREAK_WORDS[8];
+  return STREAK_WORDS[count] ?? "GREAT!";
 }
 
 const STANDARD_PARTICLES = Array.from({ length: 30 }, (_, i) => ({
