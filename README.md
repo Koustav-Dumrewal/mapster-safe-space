@@ -4,13 +4,13 @@
 
 ## Purpose & Audience
 
-- **Intended cohorts:** `Child`, `Teenager`, `Parent`, `YoungAdult`, `Adult`, `Family` (child-safe, `minAge: 8`, no parent required).
+- **Intended cohorts:** `Child`, `Teenager`, `Parent`, `YoungAdult`, `Adult`, `Family` (child-safe, no parent required).
 - **Learning goal:** Practise recognizing national flags, Indian state and union territory boundaries, capitals, geography trivia, shapes, landmarks, and world map locations.
 
 ## Modes
 
 1. **Global (Flags):**
-   - Identify a crisp vector national flag using up to **6 guesses** with Haversine distance, compass direction arrow, and proximity percentage clues.
+   - Identify a national flag using up to **6 guesses** with Haversine distance, compass direction arrow, and proximity percentage clues.
    - Answer **7 bonus questions** drawn from: Capital, Neighbour, Currency, Language, Landmark, Population, World Rank, Oceans & Seas, "Hello" greeting, Famous Person, 2 Truths & 1 Lie, Country Shape silhouette (MCQ from real `world-atlas` geometry), National Emblem, Border Count, Antipodes, Signature Trivia, and an **interactive click-the-country world map** (non-MCQ).
 2. **National (India):**
    - Identify an Indian state or union territory boundary silhouette using up to **6 guesses** with distance, direction, and proximity clues.
