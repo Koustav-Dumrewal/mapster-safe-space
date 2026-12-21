@@ -613,6 +613,10 @@ export function Mapster({
                     ? round.target.name
                     : undefined
                 }
+                regionHint={round.target.subregion || round.target.continent}
+                onHintReveal={() =>
+                  handleHintRevealed(["continent", "subregion"])
+                }
               />
             ) : (
               <StateSilhouette

@@ -122,6 +122,71 @@ function formatArea(area: number): string {
   return `${area.toLocaleString("en-IN")} sq km`;
 }
 
+function computeAntipodeAnswer(
+  target: CountryPlace,
+  all: CountryPlace[],
+  rng: () => number
+): { answer: string; options: string[]; explanation: string } {
+  if (target.antipode) {
+    return {
+      answer: target.antipode.answer,
+      options: shuffleWithRng([...target.antipode.options], rng),
+      explanation: target.antipode.explanation,
+    };
+  }
+
+  // Exact antipode coordinates
+  const antLat = -target.lat;
+  const antLng = target.lng >= 0 ? target.lng - 180 : target.lng + 180;
+
+  let nearest: CountryPlace | null = null;
+  let nearestDist = Infinity;
+  for (const c of all) {
+    if (c.id === target.id) continue;
+    const d = haversineDistanceKm(antLat, antLng, c.lat, c.lng);
+    if (d < nearestDist) {
+      nearestDist = d;
+      nearest = c;
+    }
+  }
+
+  const labelFor = (c: CountryPlace) =>
+    `${c.name} (${c.subregion || c.continent})`;
+
+  // Friendly, clear description: nearest landmass / country to the exact antipode
+  const oceanName =
+    antLat < -50
+      ? "Southern Ocean"
+      : antLng > -180 && antLng < -70
+      ? "Pacific Ocean"
+      : antLng >= -70 && antLng <= 20
+      ? "Atlantic Ocean"
+      : "Indian / Pacific Ocean";
+
+  const answer =
+    nearest && nearestDist <= 1400
+      ? `Near ${labelFor(nearest)}`
+      : `${oceanName} (closest to ${nearest ? nearest.name : "open sea"})`;
+
+  const distractorCandidates = pickUniqueValues(
+    all,
+    (c) => {
+      if (c.id === target.id || (nearest && c.id === nearest.id)) return undefined;
+      if (haversineDistanceKm(antLat, antLng, c.lat, c.lng) < 4000) return undefined;
+      return `Near ${labelFor(c)}`;
+    },
+    answer,
+    3,
+    rng
+  );
+
+  return {
+    answer,
+    options: shuffleWithRng([answer, ...distractorCandidates], rng),
+    explanation: `The exact opposite point of ${target.name} is at ${antLat.toFixed(1)}°, ${antLng.toFixed(1)}° — ${answer}.`,
+  };
+}
+
 function buildCountryBonusPoolFull(
   target: CountryPlace,
   rng: () => number
@@ -475,15 +540,17 @@ function buildCountryBonusPoolFull(
     });
   }
 
-  if (target.antipode) {
+  // Antipode (now generated accurately for ALL countries!)
+  {
+    const anti = computeAntipodeAnswer(target, all, rng);
     q.push({
       id: `${target.id}-antipode`,
       kind: "antipode",
       categoryLabel: "Antipodes",
-      prompt: `If you dug straight through the Earth from ${target.name}, where would you pop out?`,
-      options: shuffleWithRng([...target.antipode.options], rng),
-      correctAnswer: target.antipode.answer,
-      explanation: target.antipode.explanation,
+      prompt: `If you dug straight through the centre of the Earth from ${target.name}, where would you pop out?`,
+      options: anti.options,
+      correctAnswer: anti.answer,
+      explanation: anti.explanation,
     });
   }
 
@@ -555,18 +622,30 @@ function buildStateBonusPoolFull(
     });
   }
 
-  // 2. State vs Union Territory
-  q.push({
-    id: `${target.id}-type`,
-    kind: "state_type",
-    categoryLabel: "Classification",
-    prompt: `In India, is ${target.name} a State or a Union Territory?`,
-    options: shuffleWithRng(["State", "Union Territory"], rng),
-    correctAnswer: target.isUnionTerritory ? "Union Territory" : "State",
-    explanation: `${target.name} is a ${label} of India.`,
-  });
+  // Note: "State or Union Territory?" is intentionally omitted because the badge
+  // on the boundary card already tells the player whether it is a State or UT.
 
-  // 3. Geographic Zone / Region
+  // 2. Known for (signature trivia inspired by place culture & highlights)
+  if (target.knownFor) {
+    const distractors = pickUniqueValues(
+      all,
+      (s) => (s.id !== target.id ? s.knownFor : undefined),
+      target.knownFor,
+      3,
+      rng
+    );
+    q.push({
+      id: `${target.id}-known-for`,
+      kind: "known_for",
+      categoryLabel: "Known for",
+      prompt: `What is ${target.name} especially known for?`,
+      options: shuffleWithRng([target.knownFor, ...distractors], rng),
+      correctAnswer: target.knownFor,
+      explanation: `${target.name} is well known for ${target.knownFor}.`,
+    });
+  }
+
+  // 3. Geographic Zone / Region (automatically swapped if player reveals the region hint)
   {
     const zones = Array.from(
       new Set(all.map((s) => s.region).filter((r) => r !== target.region))
@@ -804,9 +883,25 @@ export function createRound(
       ? buildCountryBonusPoolFull(target, rng)
       : buildStateBonusPoolFull(target, rng);
 
-  const bonusQuestions = shuffleWithRng(fullPool, rng)
-    .slice(0, BONUS_QUESTION_COUNT)
-    .map(dedupeQuestionOptions);
+  const shuffledPool = shuffleWithRng(fullPool, rng);
+
+  // Give Antipodes a friendly chance (~45%) to appear in Global rounds when not already picked
+  let bonusQuestions = shuffledPool.slice(0, BONUS_QUESTION_COUNT);
+  if (
+    target.mode === "global" &&
+    rng() < 0.45 &&
+    !bonusQuestions.some((q) => q.kind === "antipode")
+  ) {
+    const antiQ = shuffledPool.find((q) => q.kind === "antipode");
+    if (antiQ) {
+      bonusQuestions = shuffleWithRng(
+        [...bonusQuestions.slice(0, BONUS_QUESTION_COUNT - 1), antiQ],
+        rng
+      );
+    }
+  }
+
+  bonusQuestions = bonusQuestions.map(dedupeQuestionOptions);
 
   const tileRevealOrder = shuffleWithRng([0, 1, 2, 3, 4, 5], rng);
 
