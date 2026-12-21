@@ -17,6 +17,7 @@ type Props = {
   targetIsoNumeric?: string;
   onAnswer: (value: string) => void;
   onNext: () => void;
+  onHintReveal?: () => void;
 };
 
 export function BonusQuestionCard({
@@ -28,6 +29,7 @@ export function BonusQuestionCard({
   targetIsoNumeric,
   onAnswer,
   onNext,
+  onHintReveal,
 }: Props) {
   const [hintOpen, setHintOpen] = useState(false);
 
@@ -56,7 +58,11 @@ export function BonusQuestionCard({
             type="button"
             className={styles.hintToggleBtn}
             aria-expanded={hintOpen}
-            onClick={() => setHintOpen((prev) => !prev)}
+            onClick={() => {
+              const next = !hintOpen;
+              setHintOpen(next);
+              if (next) onHintReveal?.();
+            }}
           >
             <Lightbulb size={14} aria-hidden="true" />
             {hintOpen ? "Hide hint" : "Show hint"}

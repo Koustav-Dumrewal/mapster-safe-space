@@ -28,6 +28,7 @@ import {
   evaluateGuess,
   getPlacesForMode,
   pickNextPlace,
+  replaceSpoiledBonusQuestions,
 } from "./model";
 import {
   defaultProgress,
@@ -258,6 +259,20 @@ export function Mapster({
 
   const setActiveRound = (nextRound: ActiveRound) => {
     setRoundsByMode((prev) => ({ ...prev, [nextRound.mode]: nextRound }));
+  };
+
+  /** Immediately replaces any upcoming bonus questions whose answer was revealed by a hint */
+  const handleHintRevealed = (spoiledKinds: ActiveRound["bonusQuestions"][number]["kind"][]) => {
+    if (!round) return;
+    const merged = Array.from(
+      new Set([...(round.hintTopicsUsed ?? []), ...spoiledKinds])
+    );
+    const updatedQuestions = replaceSpoiledBonusQuestions(round, merged);
+    setActiveRound({
+      ...round,
+      hintTopicsUsed: merged,
+      bonusQuestions: updatedQuestions,
+    });
   };
 
   const handleSubmitGuess = (selectedPlace?: AnyPlace) => {
@@ -609,6 +624,7 @@ export function Mapster({
                     : undefined
                 }
                 regionHint={round.target.region}
+                onHintReveal={() => handleHintRevealed(["region"])}
               />
             )}
 
@@ -787,6 +803,11 @@ export function Mapster({
                 }
                 onAnswer={handleBonusAnswer}
                 onNext={handleNextBonus}
+                onHintReveal={() => {
+                  if (activeBonusQ.kind === "world_map_click") {
+                    handleHintRevealed(["continent", "subregion"]);
+                  }
+                }}
               />
             )}
 

@@ -193,4 +193,6 @@ export type ActiveRound = {
   lastSelectedAnswer: string | null;
   startedAt: number;
   completedEventSent: boolean;
+  /** Question kinds whose answers have already been revealed via hints this round */
+  hintTopicsUsed?: BonusQuestionKind[];
 };

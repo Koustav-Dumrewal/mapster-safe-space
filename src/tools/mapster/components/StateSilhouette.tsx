@@ -25,6 +25,7 @@ type Props = {
   isUnionTerritory?: boolean;
   revealedName?: string;
   regionHint?: string;
+  onHintReveal?: () => void;
 };
 
 export function StateSilhouette({
@@ -32,6 +33,7 @@ export function StateSilhouette({
   isUnionTerritory,
   revealedName,
   regionHint,
+  onHintReveal,
 }: Props) {
   const pathRef = useRef<SVGPathElement | null>(null);
   const [fitViewBox, setFitViewBox] = useState<string>("0 0 612 696");
@@ -101,7 +103,11 @@ export function StateSilhouette({
             type="button"
             className={styles.hintToggleBtn}
             aria-expanded={hintOpen}
-            onClick={() => setHintOpen((prev) => !prev)}
+            onClick={() => {
+              const next = !hintOpen;
+              setHintOpen(next);
+              if (next) onHintReveal?.();
+            }}
           >
             <Lightbulb size={14} aria-hidden="true" />
             {hintOpen ? `Hide hint` : `Show hint`}

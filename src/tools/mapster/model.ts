@@ -122,7 +122,7 @@ function formatArea(area: number): string {
   return `${area.toLocaleString("en-IN")} sq km`;
 }
 
-function buildCountryBonusPool(
+function buildCountryBonusPoolFull(
   target: CountryPlace,
   rng: () => number
 ): BonusQuestion[] {
@@ -524,11 +524,11 @@ function buildCountryBonusPool(
     });
   }
 
-  // Shuffle generously so every round feels fresh and un-fixed!
-  return shuffleWithRng(q, rng).slice(0, BONUS_QUESTION_COUNT);
+  // Return full shuffled pool so createRound can slice 7 and replace spoiled ones
+  return shuffleWithRng(q, rng);
 }
 
-function buildStateBonusPool(
+function buildStateBonusPoolFull(
   target: IndianStatePlace,
   rng: () => number
 ): BonusQuestion[] {
@@ -790,7 +790,7 @@ function buildStateBonusPool(
     }
   }
 
-  return shuffleWithRng(q, rng).slice(0, BONUS_QUESTION_COUNT);
+  return shuffleWithRng(q, rng);
 }
 
 export function createRound(
@@ -799,27 +799,14 @@ export function createRound(
   seed: number = Date.now()
 ): ActiveRound {
   const rng = createSeededRng(seed);
-  const bonusQuestions =
+  const fullPool =
     target.mode === "global"
-      ? buildCountryBonusPool(target, rng)
-      : buildStateBonusPool(target, rng);
+      ? buildCountryBonusPoolFull(target, rng)
+      : buildStateBonusPoolFull(target, rng);
 
-  // Safety pass: guarantee zero duplicate option text in any MCQ
-  const dedupedBonus = bonusQuestions.map((bq) => {
-    if (bq.kind === "world_map_click" || bq.kind === "country_shape") {
-      return bq;
-    }
-    const seen = new Set<string>();
-    const uniqueOptions: string[] = [];
-    for (const opt of bq.options) {
-      const key = opt.trim().toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        uniqueOptions.push(opt);
-      }
-    }
-    return { ...bq, options: uniqueOptions };
-  });
+  const bonusQuestions = shuffleWithRng(fullPool, rng)
+    .slice(0, BONUS_QUESTION_COUNT)
+    .map(dedupeQuestionOptions);
 
   const tileRevealOrder = shuffleWithRng([0, 1, 2, 3, 4, 5], rng);
 
@@ -834,7 +821,7 @@ export function createRound(
     mainSolved: false,
     mainRevealed: false,
     mainPoints: 0,
-    bonusQuestions: dedupedBonus,
+    bonusQuestions,
     bonusIndex: 0,
     bonusRecords: [],
     bonusPoints: 0,
@@ -842,5 +829,71 @@ export function createRound(
     lastSelectedAnswer: null,
     startedAt: Date.now(),
     completedEventSent: false,
+    hintTopicsUsed: [],
   };
+}
+
+function dedupeQuestionOptions(bq: BonusQuestion): BonusQuestion {
+  if (bq.kind === "world_map_click" || bq.kind === "country_shape") {
+    return bq;
+  }
+  const seen = new Set<string>();
+  const uniqueOptions: string[] = [];
+  for (const opt of bq.options) {
+    const key = opt.trim().toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueOptions.push(opt);
+    }
+  }
+  return { ...bq, options: uniqueOptions };
+}
+
+/**
+ * Replaces any upcoming (not-yet-answered) bonus questions whose `kind` was
+ * revealed by a hint, pulling fresh unspoiled questions from the target's full pool.
+ */
+export function replaceSpoiledBonusQuestions(
+  round: ActiveRound,
+  spoiledKinds: BonusQuestion["kind"][]
+): BonusQuestion[] {
+  const spoiledSet = new Set(spoiledKinds);
+  const rng = createSeededRng(round.startedAt + 97);
+  const fullPool = (
+    round.target.mode === "global"
+      ? buildCountryBonusPoolFull(round.target, rng)
+      : buildStateBonusPoolFull(round.target, rng)
+  ).map(dedupeQuestionOptions);
+
+  const lockedCount =
+    round.phase === "main"
+      ? 0
+      : round.bonusIndex + (round.currentQuestionAnswered ? 1 : 0);
+
+  const existingIds = new Set(
+    round.bonusQuestions.slice(0, lockedCount).map((q) => q.id)
+  );
+  const nextQuestions = [...round.bonusQuestions];
+
+  // Track IDs we plan to keep so replacements stay unique
+  for (let i = lockedCount; i < nextQuestions.length; i++) {
+    if (!spoiledSet.has(nextQuestions[i].kind)) {
+      existingIds.add(nextQuestions[i].id);
+    }
+  }
+
+  for (let i = lockedCount; i < nextQuestions.length; i++) {
+    const current = nextQuestions[i];
+    if (!spoiledSet.has(current.kind)) continue;
+
+    const replacement = fullPool.find(
+      (cand) => !spoiledSet.has(cand.kind) && !existingIds.has(cand.id)
+    );
+    if (replacement) {
+      nextQuestions[i] = replacement;
+      existingIds.add(replacement.id);
+    }
+  }
+
+  return nextQuestions;
 }
