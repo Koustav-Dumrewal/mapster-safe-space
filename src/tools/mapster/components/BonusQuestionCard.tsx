@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { ArrowRight, CheckCircle2, XCircle } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, Lightbulb, XCircle } from "lucide-react";
 import type { BonusQuestion } from "../types";
 import { BONUS_QUESTION_COUNT, BONUS_QUESTION_POINTS } from "../model";
 import { CountryShapeOptions } from "./CountryShapeOptions";
@@ -15,7 +15,7 @@ type Props = {
   selectedAnswer: string | null;
   targetName: string;
   targetIsoNumeric?: string;
-  onAnswer: (value: string, displayLabel?: string) => void;
+  onAnswer: (value: string) => void;
   onNext: () => void;
 };
 
@@ -29,6 +29,13 @@ export function BonusQuestionCard({
   onAnswer,
   onNext,
 }: Props) {
+  const [hintOpen, setHintOpen] = useState(false);
+
+  // Reset hint toggle whenever the active bonus question changes
+  useEffect(() => {
+    setHintOpen(false);
+  }, [question.id]);
+
   const isCorrect = answered && selectedAnswer === question.correctAnswer;
   const isLast = index >= BONUS_QUESTION_COUNT - 1;
 
@@ -44,7 +51,22 @@ export function BonusQuestionCard({
       <h2 className={styles.bonusPrompt}>{question.prompt}</h2>
 
       {question.hint && !answered && (
-        <p className={styles.bonusHint}>{question.hint}</p>
+        <div className={styles.hintWrap}>
+          <button
+            type="button"
+            className={styles.hintToggleBtn}
+            aria-expanded={hintOpen}
+            onClick={() => setHintOpen((prev) => !prev)}
+          >
+            <Lightbulb size={14} aria-hidden="true" />
+            {hintOpen ? "Hide hint" : "Show hint"}
+          </button>
+          {hintOpen && (
+            <p className={styles.hintText} role="status">
+              {question.hint}
+            </p>
+          )}
+        </div>
       )}
 
       {question.kind === "world_map_click" && targetIsoNumeric ? (
@@ -53,7 +75,7 @@ export function BonusQuestionCard({
           targetName={targetName}
           answered={answered}
           selectedIsoNumeric={selectedAnswer}
-          onSelectCountry={(iso, label) => onAnswer(iso, label)}
+          onSelectCountry={(iso) => onAnswer(iso)}
         />
       ) : question.kind === "country_shape" && question.shapeOptionIds ? (
         <CountryShapeOptions

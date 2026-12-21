@@ -648,18 +648,6 @@ export function Mapster({
                 );
               })}
             </div>
-
-            {(round.mainSolved || round.mainRevealed) && (
-              <div className={styles.placeSnapshot}>
-                <strong>{round.target.name}</strong>
-                <span>
-                  Main puzzle:{" "}
-                  {round.mainSolved
-                    ? `+${MAIN_PUZZLE_POINTS} pts (${round.guesses.length}/${MAX_GUESSES})`
-                    : "0 pts"}
-                </span>
-              </div>
-            )}
           </section>
 
           {/* Right Column on PC / Lower Panel on Mobile: Active Task */}

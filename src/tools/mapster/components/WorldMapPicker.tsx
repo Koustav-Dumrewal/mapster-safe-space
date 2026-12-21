@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
 import { feature } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import type { FeatureCollection, Geometry } from "geojson";
-import worldData from "world-atlas/countries-110m.json";
-import { COUNTRIES } from "../countriesData";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import worldData from "world-atlas/countries-50m.json";
 import styles from "../Mapster.module.css";
 
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
   targetName: string;
   answered: boolean;
   selectedIsoNumeric: string | null;
-  onSelectCountry: (isoNumeric: string, label: string) => void;
+  onSelectCountry: (isoNumeric: string) => void;
 };
 
 type CountryGeoFeature = {
@@ -29,9 +29,10 @@ function normalizeIso(id: string | number | undefined): string {
   return String(id).padStart(3, "0");
 }
 
-const KNOWN_NAME_BY_ISO = new Map(
-  COUNTRIES.map((c) => [c.isoNumeric, c.name])
-);
+const BASE_W = 760;
+const BASE_H = 400;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 10;
 
 export function WorldMapPicker({
   targetIsoNumeric,
@@ -40,7 +41,24 @@ export function WorldMapPicker({
   selectedIsoNumeric,
   onSelectCountry,
 }: Props) {
-  const [hoveredName, setHoveredName] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [center, setCenter] = useState({ x: BASE_W / 2, y: BASE_H / 2 });
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    startCx: number;
+    startCy: number;
+  }>({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    startCx: BASE_W / 2,
+    startCy: BASE_H / 2,
+  });
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const { paths } = useMemo(() => {
     const topo = worldData as unknown as Topology<{
@@ -54,7 +72,7 @@ export function WorldMapPicker({
     const projection = geoNaturalEarth1().fitExtent(
       [
         [10, 10],
-        [750, 390],
+        [BASE_W - 10, BASE_H - 10],
       ],
       fc
     );
@@ -63,17 +81,80 @@ export function WorldMapPicker({
     const computed = (fc.features as CountryGeoFeature[])
       .map((f) => {
         const iso = normalizeIso(f.id);
-        const name =
-          KNOWN_NAME_BY_ISO.get(iso) ||
-          f.properties?.name ||
-          "Country";
         const d = pathGen(f as unknown as GeoPermissibleObjects) || "";
-        return { iso, name, d };
+        return { iso, d };
       })
       .filter((item) => Boolean(item.d));
 
     return { paths: computed };
   }, []);
+
+  const clampCenter = (cx: number, cy: number, z: number) => {
+    const vw = BASE_W / z;
+    const vh = BASE_H / z;
+    const minX = vw / 2;
+    const maxX = BASE_W - vw / 2;
+    const minY = vh / 2;
+    const maxY = BASE_H - vh / 2;
+    return {
+      x: Math.min(maxX, Math.max(minX, cx)),
+      y: Math.min(maxY, Math.max(minY, cy)),
+    };
+  };
+
+  const applyZoom = (nextZoom: number) => {
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    setZoom(clamped);
+    setCenter((prev) => clampCenter(prev.x, prev.y, clamped));
+  };
+
+  const handleReset = () => {
+    setZoom(1);
+    setCenter({ x: BASE_W / 2, y: BASE_H / 2 });
+  };
+
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.35 : 0.74;
+    applyZoom(zoom * factor);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCx: center.x,
+      startCy: center.y,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragRef.current.active || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const dxPx = e.clientX - dragRef.current.startX;
+    const dyPx = e.clientY - dragRef.current.startY;
+    if (Math.abs(dxPx) > 4 || Math.abs(dyPx) > 4) {
+      dragRef.current.moved = true;
+    }
+    const vw = BASE_W / zoom;
+    const vh = BASE_H / zoom;
+    const dx = (dxPx / rect.width) * vw;
+    const dy = (dyPx / rect.height) * vh;
+    setCenter(
+      clampCenter(dragRef.current.startCx - dx, dragRef.current.startCy - dy, zoom)
+    );
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const vw = BASE_W / zoom;
+  const vh = BASE_H / zoom;
+  const vbX = center.x - vw / 2;
+  const vbY = center.y - vh / 2;
 
   return (
     <div className={styles.worldMapWrap}>
@@ -81,18 +162,55 @@ export function WorldMapPicker({
         <span>
           {answered
             ? `Highlighted: ${targetName}`
-            : hoveredName
-            ? `Hovering: ${hoveredName}`
-            : `Tap or click ${targetName} on the map`}
+            : `Click ${targetName} on the map (drag to pan, scroll or use +/− to zoom)`}
         </span>
+        <div className={styles.mapZoomControls} role="group" aria-label="Map zoom">
+          <button
+            type="button"
+            className={styles.mapZoomBtn}
+            onClick={() => applyZoom(zoom * 1.4)}
+            disabled={zoom >= MAX_ZOOM}
+            aria-label="Zoom in"
+            title="Zoom in"
+          >
+            <Plus size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={styles.mapZoomBtn}
+            onClick={() => applyZoom(zoom / 1.4)}
+            disabled={zoom <= MIN_ZOOM}
+            aria-label="Zoom out"
+            title="Zoom out"
+          >
+            <Minus size={15} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={styles.mapZoomBtn}
+            onClick={handleReset}
+            disabled={zoom === 1}
+            aria-label="Reset zoom"
+            title="Reset zoom"
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
       <svg
-        viewBox="0 0 760 400"
+        ref={svgRef}
+        viewBox={`${vbX.toFixed(2)} ${vbY.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`}
         className={styles.worldMapSvg}
         role="group"
-        aria-label={`Interactive world map. Select ${targetName}.`}
+        aria-label={`Zoomable world map. Select ${targetName}.`}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
       >
-        <rect x="0" y="0" width="760" height="400" rx="14" fill="#dceff4" />
+        <rect x="0" y="0" width={BASE_W} height={BASE_H} fill="#dceff4" />
         {paths.map((country, idx) => {
           const isTarget = country.iso === targetIsoNumeric;
           const isSelected =
@@ -122,28 +240,25 @@ export function WorldMapPicker({
               fill={fill}
               stroke={stroke}
               strokeWidth={strokeWidth}
+              vectorEffect="non-scaling-stroke"
               className={
                 answered ? styles.mapCountryStatic : styles.mapCountryInteractive
               }
               role="button"
               tabIndex={answered ? -1 : 0}
-              aria-label={country.name}
-              onMouseEnter={() => setHoveredName(country.name)}
-              onMouseLeave={() => setHoveredName(null)}
+              aria-label={answered && isTarget ? targetName : "Country"}
               onClick={() => {
-                if (!answered) {
-                  onSelectCountry(country.iso, country.name);
+                if (!answered && !dragRef.current.moved) {
+                  onSelectCountry(country.iso);
                 }
               }}
               onKeyDown={(e) => {
                 if (!answered && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  onSelectCountry(country.iso, country.name);
+                  onSelectCountry(country.iso);
                 }
               }}
-            >
-              <title>{country.name}</title>
-            </path>
+            />
           );
         })}
       </svg>

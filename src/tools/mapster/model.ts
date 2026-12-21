@@ -10,6 +10,7 @@ import type {
 } from "./types";
 import { COUNTRIES } from "./countriesData";
 import { INDIAN_STATES } from "./indiaStatesData";
+import world50m from "world-atlas/countries-50m.json";
 import {
   DIRECTION_ARROWS,
   bearingDirection,
@@ -30,6 +31,17 @@ export const TOTAL_ROUND_POINTS =
 
 const MAX_GLOBAL_DISTANCE_KM = 20000;
 const MAX_INDIA_DISTANCE_KM = 3200;
+
+/** Exact set of ISO numeric codes present with real high-res geometry in countries-50m.json */
+const WORLD_50M_ISO_SET = new Set<string>(
+  (
+    (world50m as unknown as {
+      objects?: { countries?: { geometries?: Array<{ id?: string | number }> } };
+    }).objects?.countries?.geometries ?? []
+  )
+    .map((g) => (g.id !== undefined && g.id !== null ? String(g.id).padStart(3, "0") : ""))
+    .filter(Boolean)
+);
 
 export function getPlacesForMode(mode: GameMode): AnyPlace[] {
   return mode === "global" ? COUNTRIES : INDIAN_STATES;
@@ -475,8 +487,12 @@ function buildCountryBonusPool(
     });
   }
 
-  // Interactive world map click & country shape when valid ISO numeric ID exists
-  if (target.isoNumeric && target.isoNumeric !== "000") {
+  // Interactive world map click & country shape ONLY when real 50m geometry exists
+  if (
+    target.isoNumeric &&
+    target.isoNumeric !== "000" &&
+    WORLD_50M_ISO_SET.has(target.isoNumeric)
+  ) {
     q.push({
       id: `${target.id}-world-map`,
       kind: "world_map_click",
@@ -489,7 +505,10 @@ function buildCountryBonusPool(
     });
 
     const shapePool = all.filter(
-      (c) => c.id !== target.id && c.isoNumeric && c.isoNumeric !== "000"
+      (c) =>
+        c.id !== target.id &&
+        c.isoNumeric &&
+        WORLD_50M_ISO_SET.has(c.isoNumeric)
     );
     const shapeDistractors = shuffleWithRng(shapePool, rng).slice(0, 3);
     const combined = shuffleWithRng([target, ...shapeDistractors], rng);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Lightbulb } from "lucide-react";
 import indiaMap from "@svg-maps/india";
 import styles from "../Mapster.module.css";
 
@@ -34,8 +35,10 @@ export function StateSilhouette({
 }: Props) {
   const pathRef = useRef<SVGPathElement | null>(null);
   const [fitViewBox, setFitViewBox] = useState<string>("0 0 612 696");
+  const [hintOpen, setHintOpen] = useState(false);
 
   const combinedPath = useMemo(() => {
+    setHintOpen(false);
     const ids = mapId.split("+").map((s) => s.trim().toLowerCase());
     return ids
       .map((id) => PATH_BY_ID.get(id) ?? "")
@@ -92,10 +95,25 @@ export function StateSilhouette({
         <span className={styles.subtleBadge}>
           {isUnionTerritory ? "Union Territory" : "Indian State"}
         </span>
+
         {regionHint && !revealedName && (
-          <span className={styles.subtleBadge}>Hint: {regionHint} India</span>
+          <button
+            type="button"
+            className={styles.hintToggleBtn}
+            aria-expanded={hintOpen}
+            onClick={() => setHintOpen((prev) => !prev)}
+          >
+            <Lightbulb size={14} aria-hidden="true" />
+            {hintOpen ? `Hide hint` : `Show hint`}
+          </button>
         )}
       </div>
+
+      {hintOpen && regionHint && !revealedName && (
+        <p className={styles.hintText} role="status">
+          Hint: Located in <strong>{regionHint} India</strong>.
+        </p>
+      )}
     </div>
   );
 }

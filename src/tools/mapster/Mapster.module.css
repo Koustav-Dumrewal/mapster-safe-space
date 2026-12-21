@@ -743,12 +743,78 @@
 
 .worldMapBar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--ss-color-brand-strong, #17463c);
   background: var(--ss-color-brand-soft, #e3ece2);
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+}
+
+.mapZoomControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.mapZoomBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.24));
+  background: var(--ss-color-surface, #fffefa);
+  color: var(--ss-color-ink, #243f35);
+  cursor: pointer;
+}
+
+.mapZoomBtn:hover:not(:disabled) {
+  background: var(--ss-color-brand, #315c48);
+  color: #fffefa;
+}
+
+.mapZoomBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hintWrap {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+
+.hintToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.28));
+  background: var(--ss-color-sand, #fff8e8);
+  color: var(--ss-color-warning, #7a5a1e);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hintToggleBtn:hover {
+  background: var(--ss-color-warning-soft, #fff6da);
+}
+
+.hintText {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ss-color-ink-soft, #365249);
+  background: var(--ss-color-warning-soft, #fff6da);
+  border: 1px solid rgba(122, 90, 30, 0.22);
   padding: 0.4rem 0.75rem;
   border-radius: 10px;
 }
@@ -759,6 +825,13 @@
   display: block;
   border-radius: 14px;
   border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.2));
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.worldMapSvg:active {
+  cursor: grabbing;
 }
 
 .mapCountryInteractive {
