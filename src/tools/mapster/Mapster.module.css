@@ -994,6 +994,396 @@
   gap: 0.5rem;
 }
 
+/* Animated How-to-play Walkthrough */
+.walkthroughCard {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: var(--ss-color-surface-soft, #f4f6ef);
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.18));
+}
+
+.walkthroughTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.walkthroughBadge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ss-color-brand-strong, #17463c);
+  background: var(--ss-color-brand-soft, #e3ece2);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+
+.walkthroughPlayBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.22));
+  background: var(--ss-color-surface, #fffefa);
+  color: var(--ss-color-ink-soft, #365249);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.walkthroughPlayBtn:hover {
+  border-color: var(--ss-color-brand, #315c48);
+  color: var(--ss-color-brand-strong, #17463c);
+}
+
+.walkthroughStage {
+  min-height: 7.8rem;
+  display: grid;
+  align-items: center;
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: var(--ss-color-surface, #fffefa);
+  border: 1px solid var(--ss-color-border, rgba(54, 82, 73, 0.12));
+  overflow: hidden;
+}
+
+.demoFlagScene {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  animation: mapsterStepIn 240ms ease;
+}
+
+@media (max-width: 440px) {
+  .demoFlagScene {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .demoGuessCol {
+    width: 100%;
+  }
+}
+
+.demoFlagGrid {
+  width: 7.5rem;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 1.5px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(49, 92, 72, 0.2);
+}
+
+.demoTile {
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(49, 92, 72, 0.45);
+  overflow: hidden;
+}
+
+.demoTileCovered {
+  background: var(--ss-color-brand-soft, #e3ece2);
+}
+
+.demoTileOpen {
+  background: #fffefa;
+}
+
+.demoSlice {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  animation: mapsterTileReveal 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.demoGuessCol {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.demoRow {
+  display: grid;
+  grid-template-columns: 1fr 1.6rem 2.7rem;
+  gap: 0.25rem;
+  align-items: center;
+  opacity: 0.25;
+  transform: translateY(4px);
+  transition: opacity 260ms ease, transform 260ms ease;
+}
+
+.demoRowVisible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.demoRow > span {
+  padding: 0.22rem 0.45rem;
+  border-radius: 8px;
+  background: var(--ss-color-surface-soft, #f4f6ef);
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.16));
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.demoRow > span:first-child {
+  text-align: left;
+}
+
+.demoArrow {
+  background: var(--ss-color-sky, #dceff4) !important;
+  padding-inline: 0.15rem !important;
+}
+
+.demoRowWin > span {
+  background: var(--ss-color-success-soft, #e9f6ee);
+  border-color: var(--ss-color-success, #276546);
+  color: var(--ss-color-success, #276546);
+}
+
+.demoTriviaScene {
+  display: grid;
+  gap: 0.45rem;
+  animation: mapsterStepIn 240ms ease;
+}
+
+.demoTriviaHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.demoChip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--ss-color-sky, #dceff4);
+  color: var(--ss-color-ink, #243f35);
+}
+
+.demoMeta {
+  font-size: 0.74rem;
+  color: var(--ss-color-muted, #66766d);
+  font-weight: 600;
+}
+
+.demoQuestion {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ss-color-ink, #243f35);
+}
+
+.demoOptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.demoOpt {
+  padding: 0.4rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.2));
+  background: var(--ss-color-surface-soft, #f4f6ef);
+  font-size: 0.78rem;
+  font-weight: 500;
+  transition: background-color 260ms ease, border-color 260ms ease, color 260ms ease;
+}
+
+.demoOptCorrect {
+  background: var(--ss-color-success-soft, #e9f6ee);
+  border-color: var(--ss-color-success, #276546);
+  color: var(--ss-color-success, #276546);
+  font-weight: 700;
+}
+
+.demoDots {
+  display: flex;
+  justify-content: center;
+  gap: 0.28rem;
+  padding-top: 0.1rem;
+}
+
+.demoDot {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.2));
+  background: var(--ss-color-surface-soft, #f4f6ef);
+  color: var(--ss-color-muted, #66766d);
+  transition: background-color 260ms ease, color 260ms ease;
+}
+
+.demoDotActive {
+  border-color: var(--ss-color-brand, #315c48);
+  background: var(--ss-color-brand-soft, #e3ece2);
+  color: var(--ss-color-brand-strong, #17463c);
+}
+
+.demoDotDone {
+  border-color: var(--ss-color-success, #276546);
+  background: var(--ss-color-success, #276546);
+  color: #fffefa;
+}
+
+.demoModesScene {
+  display: grid;
+  gap: 0.85rem;
+  animation: mapsterStepIn 240ms ease;
+}
+
+.demoModeRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.demoModeChip {
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.2));
+  background: var(--ss-color-surface-soft, #f4f6ef);
+  color: var(--ss-color-ink-soft, #365249);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background-color 280ms ease, border-color 280ms ease, color 280ms ease;
+}
+
+.demoModeChipActive {
+  background: var(--ss-color-brand-soft, #e3ece2);
+  border-color: var(--ss-color-brand, #315c48);
+  color: var(--ss-color-brand-strong, #17463c);
+}
+
+.demoSwapIcon {
+  font-size: 1rem;
+  color: var(--ss-color-muted, #66766d);
+}
+
+.demoScoreWrap {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.demoScoreLabels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--ss-color-ink-soft, #365249);
+}
+
+.demoScoreTrack {
+  display: flex;
+  height: 0.65rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(54, 82, 73, 0.1);
+}
+
+.demoScoreMain {
+  height: 100%;
+  background: var(--ss-color-brand, #315c48);
+  transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.demoScoreBonus {
+  height: 100%;
+  background: var(--ss-color-leaf, #8ebb91);
+  transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.walkthroughText {
+  display: grid;
+  gap: 0.1rem;
+  text-align: center;
+}
+
+.walkthroughText strong {
+  font-size: 0.92rem;
+  color: var(--ss-color-ink, #243f35);
+}
+
+.walkthroughText span {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ss-color-muted, #66766d);
+}
+
+.walkthroughNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.walkthroughNavBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid var(--ss-color-border-strong, rgba(36, 91, 79, 0.22));
+  background: var(--ss-color-surface, #fffefa);
+  color: var(--ss-color-ink-soft, #365249);
+  cursor: pointer;
+}
+
+.walkthroughNavBtn:hover {
+  border-color: var(--ss-color-brand, #315c48);
+  color: var(--ss-color-brand-strong, #17463c);
+}
+
+.walkthroughDots {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.walkthroughDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(54, 82, 73, 0.24);
+  cursor: pointer;
+  transition: width 220ms ease, background-color 220ms ease;
+}
+
+.walkthroughDotActive {
+  width: 1.5rem;
+  background: var(--ss-color-brand, #315c48);
+}
+
+@keyframes mapsterStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .modalLead {
   font-size: 0.92rem;
   line-height: 1.5;
